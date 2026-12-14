@@ -25,6 +25,33 @@
 
 
 -- =============================================================================
+-- [DESTRUTIVO] Reverter 2026-12-14-open-finance-whatsapp.sql
+--   Perde: o vínculo dos bancos conectados, o número de WhatsApp e a marca de
+--   quais lançamentos vieram do banco (external_id/source).
+--   Mantém: os LANÇAMENTOS importados continuam na tabela, como se fossem
+--   manuais. Para apagá-los também, ANTES do bloco abaixo:
+--     delete from public.transactions where source = 'openfinance';
+--   Efeito no app: desligue antes NEXT_PUBLIC_OPEN_FINANCE_ENABLED, senão o
+--   webhook da Pluggy passa a falhar ao gravar.
+-- =============================================================================
+/*
+drop trigger if exists trg_block_client_openfinance_fields on public.transactions;
+drop function if exists public.block_client_openfinance_fields();
+drop trigger if exists trg_block_client_whatsapp_phone on public.profiles;
+drop function if exists public.block_client_whatsapp_phone();
+drop table if exists public.bank_connections;
+drop index if exists public.profiles_whatsapp_phone_key;
+alter table public.profiles
+  drop column if exists whatsapp_phone,
+  drop column if exists whatsapp_alerts;
+drop index if exists public.transactions_external_id_key;
+alter table public.transactions
+  drop column if exists external_id,
+  drop column if exists source;
+*/
+
+
+-- =============================================================================
 -- [DESTRUTIVO] Reverter 2026-10-02-beta-fechado.sql
 --   Perde: todos os convites, feedbacks e registros de erro.
 --   Mantém: contas, lançamentos, dívidas — nada disso está nessas tabelas.

@@ -40,6 +40,21 @@ export async function GET() {
       },
       // Recursos de IA ausentes não derrubam o app: é informação, não falha.
       ai: Boolean(process.env.GEMINI_API_KEY),
+      // Open Finance e WhatsApp são opcionais e de uso pessoal: informação,
+      // não falha. Ajudam a achar variável esquecida na Vercel.
+      openFinance: Boolean(
+        process.env.PLUGGY_CLIENT_ID &&
+          process.env.PLUGGY_CLIENT_SECRET &&
+          process.env.PLUGGY_WEBHOOK_SECRET &&
+          process.env.SUPABASE_SERVICE_ROLE_KEY &&
+          process.env.OPEN_FINANCE_ALLOWED_EMAILS,
+      ),
+      whatsapp: Boolean(
+        process.env.WHATSAPP_TOKEN &&
+          process.env.WHATSAPP_PHONE_NUMBER_ID &&
+          process.env.WHATSAPP_APP_SECRET &&
+          process.env.WHATSAPP_VERIFY_TOKEN,
+      ),
       at: new Date().toISOString(),
     },
     {

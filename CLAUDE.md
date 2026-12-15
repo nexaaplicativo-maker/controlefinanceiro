@@ -4,6 +4,13 @@ App de controle financeiro pessoal em pt-BR, mobile-first, PWA, em beta fechado
 por convite nominal. O diferencial é o perfil financeiro adaptativo (5 estágios),
 não o lançamento de despesa. Não há cobrança, plano pago nem gateway.
 
+## Escopo do produto: `docs/PRD.md`
+Desde 14/12/2026 a direção do produto mudou (assistente no WhatsApp com perfis
+PF/MEI/PJ, plano pago). **Leia `docs/PRD.md` antes de implementar qualquer
+coisa** e cite o ID do requisito (ex.: RF-004) em commits e PRs. Fora do PRD ou
+em conflito com ele: pare e avise. Itens `[PENDENTE]` não são decididos por
+agentes de implementação. Em conflito com o parágrafo acima, vale o PRD.
+
 **`CONTEXTO-IA.md`, na raiz, é a fonte de verdade técnica deste projeto** e não
 é carregado automaticamente junto com este arquivo. Leia-o antes de agir sempre
 que a tarefa envolver: comandos do projeto · estrutura de pastas · tokens de cor

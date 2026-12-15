@@ -22,8 +22,13 @@ atualize o documento na mesma entrega.
 
 ## Banco de dados
 - O schema NÃO vive no repositório e não há Supabase CLI. Os SQL em `supabase/`
-  são idempotentes e **rodados à mão pelo dono no painel** — nunca aplique nada
-  em banco remoto. Entregue o script; quem roda é ele.
+  são idempotentes. **Desde 15/12/2026 o Claude roda os SQL** pela Management API
+  (`SUPABASE_ACCESS_TOKEN` do `.env.local`, endpoint `/v1/projects/{ref}/database/query`),
+  e não mais o dono à mão. Regras: banco de dev = produção; avise antes de rodar
+  SQL aditivo/idempotente e confira o resultado depois com consultas de leitura;
+  peça confirmação explícita do dono antes de qualquer SQL destrutivo (drop,
+  delete, truncate, bloco do ROLLBACK.sql, alteração de dados em massa).
+  Subagentes não rodam SQL no banco: entregam o script e o coordenador roda.
 - Arquivo novo: `supabase/AAAA-MM-DD-descricao.sql`, e o bloco de reversão
   correspondente em `supabase/ROLLBACK.sql` (catálogo; não se roda inteiro).
 - Antes de qualquer `ALTER TABLE`, confira a tabela real no painel: não invente coluna.

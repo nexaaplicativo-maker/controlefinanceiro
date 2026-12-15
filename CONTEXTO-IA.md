@@ -176,7 +176,12 @@ PF. O modo (`'pessoal'`\|`'empresa'`\|`'todos'`) decide o que aparece por
 `lib/perfil-ativo.ts` (testado): na empresa somem jornada, "Quanto sobra",
 cartões, casal e poupar, e entra `components/ResumoPerfil.tsx` (entradas,
 saídas, resultado); em "Tudo junto" não se lança (não haveria perfil de
-destino) e o resumo é por perfil. `TransactionModal` e `AiUploadModal`
+destino) e o resumo é por perfil. **"Tudo junto" é só consulta (RF-022), e a
+trava mora nos próprios `handleEditTransaction`, `handleDeleteTransaction` e
+`handleTogglePaid` de `app/page.tsx`** — não em cada botão — para cobrir toda
+porta (lista, receitas, pilares): editar abre `components/DetalheLancamento.tsx`
+com "Abrir no perfil X". A troca de perfil grava em fila (`filaTroca`), para o
+último clique ser o que fica salvo. `TransactionModal` e `AiUploadModal`
 recebem `perfilId` e gravam nele. A exportação traz `perfis`, `subscriptions`
 e uma coluna "Perfil" no CSV (`lib/export-csv.ts`).
 

@@ -1,23 +1,28 @@
 # Status
 
 ## Em andamento
-- **Entrega 1B: perfis PF/MEI/PJ no painel (RF-020 a RF-026)**, branch
-  `feat/painel-perfis`, empilhada sobre `feat/entrega-1-multiusuario`
-  (16/12/2026). Tela de escolha com 2+ perfis, "Tudo junto", criar MEI/PJ pelo
-  painel (`POST /api/perfis`), painel de empresa (resultado do mês, sem
-  jornada nem "Quanto sobra"), categorias de empresa provisórias, lançamento
-  grava no perfil ativo, exportação com perfis. SQL
-  `supabase/2026-12-16-painel-perfis.sql` aplicado e conferido pelo Claude.
-  683 testes, `tsc` e lint limpos. Commitada, **sem push**. **Falta:** revisão
-  de código, conferência visual pelo dono no localhost, PR.
-- **Entrega 1: cadastro e lançamentos pelo WhatsApp, multiusuário (RF-001 a
-  RF-007)**, PR #11 (`feat/entrega-1-multiusuario`), CI verde. SQL
-  `supabase/2026-12-16-entrega1-multiusuario.sql` aplicado e conferido.
-  **Falta (deixado por último pelo dono):** valores da Meta, variáveis na
-  Vercel, SMTP próprio e templates de e-mail em português, teste ponta a ponta
-  e merge.
-- **Open Finance (Pluggy) + avisos no WhatsApp — uso pessoal do dono**, branch
-  `feat/open-finance-whatsapp` (14/12/2026). Só leitura: nada movimenta
+- **Entregas 1 e 1B em produção desde 15/12/2026** (PR #11 e PR #12, commit
+  `5eb8685`; branches apagadas). Entrega 1 (RF-001 a RF-007): cadastro e
+  lançamentos pelo WhatsApp, multiusuário. Entrega 1B (RF-020 a RF-026): escolha
+  de perfil PF/MEI/PJ, "Tudo junto" só consulta, criar MEI/PJ pelo painel,
+  painel de empresa, categorias de empresa provisórias, lançamento no perfil
+  ativo, exportação com perfis. Os dois SQL (`supabase/2026-12-16-*.sql`) foram
+  aplicados e conferidos. 684 testes, `tsc` e lint limpos, revisão de código
+  com achados corrigidos, conferência visual aprovada pelo dono.
+  **O cadastro pelo WhatsApp está desligado em produção** (`/api/health` →
+  `whatsapp: false`). **Falta (deixado por último pelo dono):** valores da
+  Meta, variáveis na Vercel (`APP_URL`, `WHATSAPP_SIGNUP_ENABLED`), SMTP
+  próprio e templates de e-mail em português (hoje o link mágico sai em inglês
+  pelo SMTP padrão do Supabase, com limite baixo de envios), teste ponta a
+  ponta do WhatsApp.
+- **Análise das mudanças de 2027** (`docs/analise-2027.md`, 15/12/2026):
+  cruzamento da pesquisa do dono (CBS/IBS, MEI, Simples, IRPF, notas) com o
+  app. Proposta de cofre de documentos pelo WhatsApp, garantias, pasta do IR e
+  pacote do contador, com rascunho de schema e perguntas para o contador.
+  **Nada entrou no PRD ainda:** aguarda a decisão do dono; depois, o
+  gerente-produto.
+- **Open Finance (Pluggy) + avisos no WhatsApp — uso pessoal do dono**, PR #10
+  juntado na `main` (`e0fb682`, 14/12/2026). Só leitura: nada movimenta
   dinheiro. Cada entrada/saída do banco vira lançamento (`source='openfinance'`,
   dedup por `external_id`) e gera aviso no WhatsApp pela Cloud API oficial.
   Liberado só para `OPEN_FINANCE_ALLOWED_EMAILS`; item "Conectar banco" no

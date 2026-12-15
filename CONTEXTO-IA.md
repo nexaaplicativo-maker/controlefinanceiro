@@ -74,6 +74,10 @@ app/
     advisor/route.ts      POST — contexto do mês -> conselho em Markdown
     auto-budget/route.ts  POST — renda -> orçamento em JSON
     health/route.ts       GET  — estado da configuração e commit servido
+    pluggy/connect-token  GET/POST — Open Finance: liberação e token do widget
+    pluggy/items          POST — vincula o banco conectado à conta
+    pluggy/webhook        POST — eventos da Pluggy (header x-nexa-secret)
+    whatsapp/webhook      GET/POST — verificação e mensagens da Meta (HMAC)
 
 components/   29 modais + moldura do app + `TransactionRow` + `ResumoOndeFoi` + os 6 blocos da Visão Geral (ver abaixo) + 4 primitivas em ui/
 lib/          35 arquivos de regra de negócio + 27 de teste
@@ -314,6 +318,9 @@ Todas as tabelas têm `id` (uuid) e `user_id` (uuid, dono da linha), e
 | `couple_settings` | `joint_wealth`, `emergency_fund`, `house_expenses` |
 | `couple_goals` | `title`, `target_amount`, `current_amount`, `color` |
 | `feedback`, `error_log` | feedback do beta e erros do cliente |
+| `bank_connections` | `pluggy_item_id` (único), `connector_name`, `status` — Open Finance; RLS só de leitura pelo dono, escrita só pela service role |
+
+**Open Finance (2026-12-14):** `transactions` ganhou `external_id` (único, `pluggy:<id>`) e `source` (`'manual'`\|`'openfinance'`); `profiles` ganhou `whatsapp_phone` (só dígitos, único) e `whatsapp_alerts`. Triggers impedem o cliente de definir `whatsapp_phone` e de **editar** `external_id`/`source` (INSERT fica livre por causa do "Desfazer"). Ver `supabase/2026-12-14-open-finance-whatsapp.sql`.
 
 **Storage:** bucket `receipts`, arquivos em `{user_id}/{timestamp}.{ext}`. O
 `{ext}` vem do **MIME validado** (`lib/comprovante.ts`), não do nome do arquivo
@@ -379,6 +386,8 @@ Usuários podem criar categorias próprias, que convivem com essas.
   `requireUserId`, `getAccessToken`, `getSessionUser`). Não copie o bloco de
   `getSession` de novo — 7 arquivos ainda o fazem e devem migrar.
 
+- ✅ **Open Finance + WhatsApp (uso pessoal do dono)**: liberado só aos e-mails de `OPEN_FINANCE_ALLOWED_EMAILS`. Webhook da Pluggy autenticado por header secreto em tempo constante, e nada do corpo é aceito sem conferir na API dela (dono do item, conta do item, item realmente apagado). Links de transação só para `https://api.pluggy.ai` (hostname, não prefixo). Webhook da Meta valida `X-Hub-Signature-256` sobre o corpo bruto. Logs só com código de erro, nunca corpo de resposta. `lib/supabase-admin.ts` (service role) tem `import 'server-only'` e só os webhooks/rotas de Open Finance o usam.
+
 **Regra ao alterar o banco:** toda tabela nova precisa de RLS por `user_id`
 desde o início. Filtro só no frontend não protege nada.
 
@@ -392,6 +401,15 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY= # obrigatória
 GEMINI_API_KEY=                # apenas servidor — nunca expor ao cliente
 NEXT_PUBLIC_AI_ENABLED=        # 'true' mostra os botões de IA
 NEXT_PUBLIC_GOOGLE_LOGIN=      # 'true' mostra o login com Google
+
+# Open Finance (Pluggy) + WhatsApp — opcionais, uso pessoal do dono
+NEXT_PUBLIC_OPEN_FINANCE_ENABLED= # 'true' deixa o cliente perguntar se mostra "Conectar banco"
+NEXT_PUBLIC_PLUGGY_SANDBOX=    # 'true' mostra o banco de teste no widget
+OPEN_FINANCE_ALLOWED_EMAILS=   # e-mails liberados, separados por vírgula (servidor)
+SUPABASE_SERVICE_ROLE_KEY=     # só servidor — usada SÓ pelos webhooks/rotas de Open Finance
+PLUGGY_CLIENT_ID= PLUGGY_CLIENT_SECRET= PLUGGY_WEBHOOK_SECRET=
+WHATSAPP_TOKEN= WHATSAPP_PHONE_NUMBER_ID= WHATSAPP_APP_SECRET= WHATSAPP_VERIFY_TOKEN=
+WHATSAPP_TEMPLATE_NAME= WHATSAPP_TEMPLATE_LANG=   # template de Utilidade aprovado na Meta
 ```
 
 As flags estão em `lib/features.ts` e são **desligadas por padrão**: botão que
@@ -499,7 +517,7 @@ sem expor valor nenhum.
 ```bash
 npm install
 npm run dev        # desenvolvimento
-npm test           # 543 testes unitários em lib/ (Vitest)
+npm test           # 591 testes unitários em lib/ (Vitest)
 npm run test:e2e   # fumaça (Playwright) — sobe o servidor
 npx tsc --noEmit   # tipos
 npm run lint       # ESLint — NÃO roda no build nem no CI

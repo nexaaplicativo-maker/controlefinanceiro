@@ -10,7 +10,7 @@ import {
   ChevronLeft, ChevronRight, Sparkles, LineChart, Target,
   PieChart as PieChartIcon, Search, Trash2, Heart, Clock, Calendar, FileText, Eye, EyeOff,
   PiggyBank, MoreHorizontal, Bot, SlidersHorizontal, CalendarClock,
-  WifiOff, RefreshCw, X, MessageSquare
+  WifiOff, RefreshCw, X, MessageSquare, Landmark
 } from "lucide-react";
 
 import { TransactionRow } from "../components/TransactionRow";
@@ -79,6 +79,7 @@ import { EVENTO_MODO_SELECAO } from "../components/BottomNav";
 import { buscarTudo, PAGINA } from "../lib/consultas";
 import { BetaGate } from "../components/BetaGate";
 import { OnboardingChecklist } from "../components/OnboardingChecklist";
+import { useOpenFinanceDisponivel, conectarBanco } from "../components/ConectarBanco";
 import type { StepId } from "../lib/onboarding";
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -177,6 +178,7 @@ export default function Dashboard() {
   const [isPayYourselfOpen, setIsPayYourselfOpen] = useState(false);
   const [isCardsOpen, setIsCardsOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const openFinanceOk = useOpenFinanceDisponivel();
   const [isRoadmapOpen, setIsRoadmapOpen] = useState(false);
   const [isProfileSettingsOpen, setIsProfileSettingsOpen] = useState(false);
   const [isInvestmentsOpen, setIsInvestmentsOpen] = useState(false);
@@ -1423,6 +1425,8 @@ export default function Dashboard() {
                             { label: 'Calendário',  icon: <Calendar className="h-4 w-4" />,           action: () => setIsCalendarOpen(true) },
                             { label: 'Assinaturas', icon: <Clock className="h-4 w-4" />,              action: () => setIsTrackerOpen(true) },
                             { label: 'Casal',       icon: <Heart className="h-4 w-4" />,              action: () => setIsCoupleOpen(true) },
+                            // Só para a conta liberada no servidor (Open Finance é uso pessoal).
+                            ...(openFinanceOk ? [{ label: 'Conectar banco', icon: <Landmark className="h-4 w-4" />, action: () => { void conectarBanco(); } }] : []),
                           ],
                         },
                         {

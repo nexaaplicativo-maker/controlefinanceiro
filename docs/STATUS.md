@@ -1,6 +1,18 @@
 # Status
 
 ## Em andamento
+- **Open Finance (Pluggy) + avisos no WhatsApp — uso pessoal do dono**, branch
+  `feat/open-finance-whatsapp` (14/12/2026). Só leitura: nada movimenta
+  dinheiro. Cada entrada/saída do banco vira lançamento (`source='openfinance'`,
+  dedup por `external_id`) e gera aviso no WhatsApp pela Cloud API oficial.
+  Liberado só para `OPEN_FINANCE_ALLOWED_EMAILS`; item "Conectar banco" no
+  menu "Mais ferramentas", atrás de `NEXT_PUBLIC_OPEN_FINANCE_ENABLED`.
+  Regras puras em `lib/open-finance.ts` (31 testes novos: 560 -> 591). SQL
+  `supabase/2026-12-14-open-finance-whatsapp.sql` já aplicado pelo dono.
+  **Falta:** variáveis na Vercel, webhooks na Pluggy e na Meta, template
+  `nexa_movimentacao` aprovado e teste ponta a ponta com o "Pluggy Bank".
+  **A conferir no teste:** sinal/tipo das compras em conta de cartão na Pluggy
+  (o mapeamento assume `type: 'DEBIT'` = saída).
 - **Rodada 4: nova Visão Geral**, branch `design/visao-geral-rodada-4`
   (21/11/2026). Implementa o design aprovado pelo dono (tema escuro, brand
   atual, Inter; visual da proposta A + jornada da C), em 12 tarefas e um

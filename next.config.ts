@@ -23,7 +23,11 @@ const cspReportOnly = [
   "font-src 'self' https://fonts.gstatic.com data:",
   // blob: e data: são usados pela exportação de dados e pelo preview de recibo.
   "img-src 'self' data: blob: https://*.supabase.co https://picsum.photos https://*.googleusercontent.com",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  // Pluggy (Open Finance): o widget roda num iframe de connect.pluggy.ai e
+  // consulta api.pluggy.ai. Sem estas duas, a CSP, quando sair do modo
+  // report-only, bloquearia o "Conectar banco".
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.pluggy.ai",
+  "frame-src 'self' https://connect.pluggy.ai",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

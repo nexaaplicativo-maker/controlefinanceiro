@@ -33,3 +33,21 @@ export const AI_ENABLED = process.env.NEXT_PUBLIC_AI_ENABLED === 'true';
  *   NEXT_PUBLIC_GOOGLE_LOGIN=true
  */
 export const GOOGLE_LOGIN_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_LOGIN === 'true';
+
+/**
+ * Open Finance (Pluggy) + avisos no WhatsApp — uso pessoal do dono.
+ *
+ * Desligado por padrão, como as outras flags. Esta é só o interruptor visual:
+ * quem decide de verdade é o servidor, que libera apenas os e-mails de
+ * OPEN_FINANCE_ALLOWED_EMAILS. Com a flag ligada e o e-mail fora da lista, o
+ * item "Conectar banco" simplesmente não aparece.
+ *
+ * Existe para que contas do beta não façam uma chamada a mais a cada abertura
+ * do app perguntando por um recurso que nunca vão ter.
+ *
+ *   NEXT_PUBLIC_OPEN_FINANCE_ENABLED=true
+ */
+export const OPEN_FINANCE_ENABLED = process.env.NEXT_PUBLIC_OPEN_FINANCE_ENABLED === 'true';
+
+/** true = o widget mostra o banco de teste "Pluggy Bank". false em produção. */
+export const PLUGGY_SANDBOX = process.env.NEXT_PUBLIC_PLUGGY_SANDBOX === 'true';

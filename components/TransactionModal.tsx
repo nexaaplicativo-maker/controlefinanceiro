@@ -21,7 +21,8 @@ function validarArquivoDeComprovante(file: File) {
   return validarComprovante({ nome: file.name, tipo: file.type, bytes: file.size });
 }
 
-export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura }: { isOpen: boolean, onClose: () => void, onSave?: () => void, onImportarFatura?: () => void }) {
+/** `perfilId`: perfil ativo no painel (RF-025). Sem ele, o banco grava no perfil padrão. */
+export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, perfilId }: { isOpen: boolean, onClose: () => void, onSave?: () => void, onImportarFatura?: () => void, perfilId?: string }) {
   const a11yRef = useModalA11y(isOpen, onClose);
   const [type, setType] = useState<'expense' | 'income'>('expense');
   
@@ -206,6 +207,7 @@ export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura }: 
           is_split: isSplit && type === 'expense',
           is_paid: i === 0 ? isPaid : false,
           user_id: userId,
+          ...(perfilId ? { perfil_id: perfilId } : {}),
           wallet_id: walletId || null,
           receipt_url: receiptPath
         });

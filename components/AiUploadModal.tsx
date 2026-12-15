@@ -60,7 +60,8 @@ async function semParcelasRepetidas(userId: string, candidatos: Candidato[]): Pr
   return candidatos.filter(c => c.chave === null || !jaExiste.has(c.chave));
 }
 
-export function AiUploadModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+/** `perfilId`: perfil ativo no painel (RF-025). Sem ele, o banco grava no perfil padrão. */
+export function AiUploadModal({ isOpen, onClose, perfilId }: { isOpen: boolean; onClose: () => void; perfilId?: string }) {
   const a11yRef = useModalA11y(isOpen, onClose);
   const [isUploading, setIsUploading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -116,6 +117,7 @@ export function AiUploadModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
 
           const comum = {
             user_id: userId,
+            ...(perfilId ? { perfil_id: perfilId } : {}),
             amount,
             category: item.category || "Variáveis",
             // Segundo eixo: onde o dinheiro foi gasto. A rota já normaliza para

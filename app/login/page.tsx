@@ -174,6 +174,30 @@ export default function Login() {
   };
 
   /**
+   * Link mágico: entra sem senha. É o caminho de quem se cadastrou pelo
+   * WhatsApp (conta criada sem senha). `shouldCreateUser: false` porque conta
+   * nova só nasce com convite; o Supabase responde sucesso mesmo para e-mail
+   * inexistente, então a mensagem não afirma que a conta existe.
+   */
+  const handleMagicLink = async () => {
+    if (!email) {
+      toast("Digite seu e-mail primeiro.", "warning");
+      return;
+    }
+    setIsResetting(true);
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/` },
+    });
+    setIsResetting(false);
+    if (error && !/signups not allowed|user not found/i.test(error.message)) {
+      toast(mensagemDeEmail(error.message), "error");
+    } else {
+      toast("Se existir conta com esse e-mail, o link de acesso chegou nele. 📧", "success");
+    }
+  };
+
+  /**
    * Reenvia o e-mail de confirmação de cadastro.
    *
    * Existe porque a confirmação é a causa mais silenciosa de "não consigo
@@ -367,6 +391,17 @@ export default function Login() {
               )}
             </button>
           </form>
+
+          {!isRegistering && (
+            <button
+              type="button"
+              onClick={handleMagicLink}
+              disabled={isResetting}
+              className="w-full relative z-10 mt-3 text-sm text-brand hover:text-brand-strong transition-colors disabled:opacity-50"
+            >
+              Receber link de acesso por e-mail (sem senha)
+            </button>
+          )}
 
           {/* Esconde o separador e o botao quando o provedor Google nao esta
               habilitado no Supabase. Botao que falha em todo clique e pior

@@ -1,5 +1,5 @@
 # PRD — Nexa (assistente financeiro no WhatsApp para MEI, PJ e PF)
-Versão: 1.1 | Atualizado em: 2026-12-15 | Status: Aprovado para a Entrega 1 (demais entregas com [PENDENTE])
+Versão: 1.3 | Atualizado em: 2026-12-15 | Status: Aprovado para as Entregas 1 e 1B (demais entregas com [PENDENTE])
 
 > Este PRD é a fonte da verdade de ESCOPO. A fonte da verdade TÉCNICA continua sendo
 > `CONTEXTO-IA.md` (schema, segurança, comandos). Em conflito sobre "o que fazer", vale este PRD;
@@ -84,7 +84,8 @@ Alteração de status nesta fase é só manual (admin/service role); cliente nã
 **RF-004 Cadastro pelo WhatsApp (Must)** — Número desconhecido que manda mensagem entra no fluxo
 de cadastro: boas-vindas, link dos Termos/Privacidade com aceite explícito ("sim"/"aceito"),
 **código de convite do beta** (`beta_invites.code`; sem convite válido não há cadastro) e nome; o
- e-mail é o do convite. Ao concluir: cria usuário no Supabase Auth com esse e-mail,
+ e-mail é o do convite. O bot manda um link para esse e-mail; **só depois do clique e da confirmação do
+ número na tela** a conta é ativada (Supabase Auth com esse e-mail),
 `profiles` com `whatsapp_phone` (só dígitos, com 55+DDD), aceite de termos com data/versão, perfil
 PF padrão e registro de plano (RF-003). Responde com 3 exemplos de uso.
 - Dado um número sem cadastro, quando mandar "oi", então recebe boas-vindas e o pedido de aceite, e nenhum lançamento é criado.
@@ -124,6 +125,84 @@ PF padrão e registro de plano (RF-003). Responde com 3 exemplos de uso.
 **Critério de aceite da Entrega 1 (ponta a ponta):** um número novo se cadastra pelo WhatsApp,
 manda "gastei 45 mercado" e recebe a confirmação; o lançamento aparece no banco com `perfil_id` do
 PF; um segundo número cadastrado não enxerga nada do primeiro (nem pela API com JWT, nem pelo bot).
+
+### Entrega 1B — Painel por perfil (decidida em 15/12/2026; executar ANTES da Entrega 2)
+Objetivo: no painel web, o usuário escolhe em qual perfil entrar (Pessoal, MEI, PJ ou "Tudo
+junto"), cria MEI/PJ ali mesmo e lança direto no perfil escolhido. O foco agora é o painel;
+ativação do WhatsApp/Meta e domínio ficam para o fim (ver Calendário). O nome "1B" evita
+renumerar as Entregas 2 a 5, já citadas em outros documentos.
+
+Rótulos fixos na interface: PF = **"Pessoal (CPF)"** (abreviado "Pessoal" no seletor), MEI =
+**"MEI"**, PJ = **"Empresa (PJ)"** (decidido em 15/12/2026).
+
+**RF-020 Tela "Em qual perfil você quer entrar?" (Must)** — Após o login, usuário com 2+ perfis
+vê a tela com um cartão por perfil que possui, o cartão "Tudo junto" e os botões
+"+ Adicionar MEI" / "+ Adicionar PJ" (só os que ainda não existem, RF-001: máx. um de cada).
+- Dado usuário só com PF, quando fizer login, então entra direto no Pessoal, sem ver a tela.
+- Dado usuário com PF e MEI e sem escolha salva, quando fizer login, então vê a tela com "Pessoal (CPF)", "MEI", "Tudo junto" e "+ Adicionar PJ" (sem "+ Adicionar MEI").
+- Dado usuário com 2+ perfis e uma última escolha salva (RF-021), quando fizer login, então entra direto nessa escolha, sem ver a tela.
+- Dado o usuário com os 3 perfis, então não aparece nenhum botão "+ Adicionar".
+
+**RF-021 Seletor de perfil no topo e última escolha (Must)** — Com 2+ perfis, um seletor no topo
+de todas as telas do painel mostra o perfil ativo e permite trocar (perfis + "Tudo junto").
+A última escolha fica salva na conta (vale em qualquer aparelho).
+- Dado o usuário no MEI, quando trocar para "Pessoal" no seletor, então a tela recarrega com os dados do PF em até 2 s (p95) e o seletor mostra "Pessoal".
+- Dado que o usuário escolheu "Tudo junto" e saiu, quando fizer login de novo (mesmo em outro aparelho), então entra em "Tudo junto".
+- Dado que o perfil salvo deixou de existir ou não pertence ao usuário, quando fizer login, então vê a tela do RF-020 (com 1 perfil, entra direto no Pessoal).
+- Dado uma requisição que tente ativar um perfil de outro usuário, então é recusada e nenhum dado é exibido (isolamento por RLS).
+- Dado usuário só com PF, então o seletor não aparece.
+
+**RF-022 "Tudo junto" — visão consolidada somente consulta (Must)** — Mostra o resumo do mês
+somado (entradas, saídas, saldo), um cartão por perfil com os mesmos três números e a lista de
+lançamentos de todos os perfis, cada um com a etiqueta do perfil e filtro por perfil.
+Transferências entre perfis (quando RF-012 existir) não são somadas em dobro.
+- Dado PF com saída de R$ 100 e MEI com entrada de R$ 1.000 no mês, quando abrir "Tudo junto", então o resumo mostra entradas R$ 1.000, saídas R$ 100, saldo R$ 900, e os cartões mostram cada perfil separado.
+- Dado o usuário em "Tudo junto", então não existe botão de novo lançamento nem edição/exclusão; no lugar aparece "Para lançar, escolha um perfil" com atalho para o seletor.
+- Dado o usuário em "Tudo junto", quando tocar em um lançamento, então vê os detalhes e o botão "Abrir no perfil X", que troca o perfil ativo para editar lá.
+- Dado o usuário em "Tudo junto", então metas, dívidas, investimentos e o perfil financeiro de 5 estágios não aparecem (são só do Pessoal, RF-024).
+
+**RF-023 Criar MEI ou PJ pelo painel (Must)** — "+ Adicionar MEI" / "+ Adicionar PJ" (na tela do
+RF-020 e no seletor do RF-021) abrem um formulário curto que cria o perfil. Campos mínimos:
+nome de exibição (obrigatório). PJ: só o nome (decidido em 15/12/2026). MEI: [PENDENTE] se pede a atividade (pergunta 4).
+- Dado usuário só com PF, quando criar um MEI, então o MEI aparece no seletor, vira o perfil ativo e o próximo login já mostra a tela do RF-020 (salvo se houver escolha salva).
+- Dado usuário que já tem MEI, então a opção "+ Adicionar MEI" não aparece e a API recusa um segundo MEI (RF-001).
+- Dado nome vazio, quando salvar, então aparece erro no campo e nada é criado.
+- Dado perfil criado pelo painel, então o bot do WhatsApp reconhece o prefixo correspondente (`mei`/`pj`) sem passo extra.
+
+**RF-024 Painel por tipo de perfil (Must)** — **Pessoal** mantém o app atual (lançamentos,
+resumo, metas, dívidas, investimentos, perfil financeiro de 5 estágios), só com dados do PF.
+**MEI e PJ** usam a "versão de empresa": lançamentos, resumo do mês (entradas, saídas, saldo,
+gasto por categoria) e categorias de empresa (RF-026). No MEI, o cartão de teto (RF-014) e DAS
+(RF-016) aparecem só depois que a Entrega 3 existir; antes disso, não aparecem (sem cartão vazio).
+- Dado o usuário no MEI, então o menu não mostra metas, dívidas, investimentos nem o perfil de 5 estágios, e acessar essas rotas pela URL redireciona para o resumo do MEI.
+- Dado o usuário no Pessoal, então nenhum lançamento de MEI/PJ entra no resumo, nas metas nem no cálculo do perfil de 5 estágios.
+- Dado a Entrega 3 ainda não lançada, quando abrir o MEI, então não há cartão de teto nem de DAS.
+
+**RF-025 Lançar no painel grava no perfil ativo (Must)** — Novo lançamento, edição e exclusão
+feitos no painel valem para o perfil ativo; o formulário mostra o perfil ("Lançando em: MEI")
+e não deixa escolher outro.
+- Dado o usuário no PJ, quando lançar "Saída R$ 50 – Software", então o lançamento é gravado com `perfil_id` do PJ e aparece só no PJ e em "Tudo junto".
+- Dado um lançamento do PF, quando o usuário estiver no MEI, então ele não aparece na lista e não pode ser editado por requisição direta com o perfil errado.
+- Dado lançamento feito pelo WhatsApp com prefixo `mei`, quando abrir o MEI no painel, então ele aparece (e vice-versa).
+
+**RF-026 Categorias de empresa (Must, lista provisória)** — MEI e PJ usam uma lista própria de
+categorias, diferente da do Pessoal. Lista provisória até a resposta da pergunta 6 (ver Premissa 7):
+Entradas — Vendas; Serviços prestados; Outras entradas. Saídas — Impostos e DAS; Fornecedores e
+mercadorias; Aluguel e contas do negócio; Ferramentas e software; Marketing; Transporte;
+Tarifas bancárias; Outras despesas.
+- Dado o usuário no MEI, quando abrir o formulário de lançamento, então só vê categorias de empresa.
+- Dado o usuário no Pessoal, então só vê as categorias atuais do app.
+- Dado que a pergunta 6 seja respondida com outra lista, então a troca é feita sem mexer nos lançamentos já gravados (categoria antiga continua exibida).
+
+**Fora da Entrega 1B:** excluir/arquivar MEI ou PJ; mais de um MEI ou PJ (Roadmap); lançar em
+"Tudo junto"; metas, dívidas, investimentos e perfil de 5 estágios em MEI/PJ; teto e DAS antes
+da Entrega 3; transferência entre perfis pelo painel (RF-012 é da Entrega 2); categorias
+personalizadas pelo usuário; relatório de IR (RF-018); configuração da Meta/WhatsApp e domínio.
+
+**Critério de aceite da Entrega 1B (ponta a ponta):** usuário do beta (só PF) entra direto no
+Pessoal, cria um MEI, sai e entra de novo, vê a tela de escolha, entra no MEI, lança uma entrada,
+confere que ela não aparece no Pessoal, abre "Tudo junto" e vê os dois perfis somados sem
+conseguir lançar; no login seguinte entra direto em "Tudo junto".
 
 ### Entrega 2 — Lançamento completo e comandos
 **RF-008 Perfil padrão e ambiguidade (Must)** — Sem prefixo → perfil padrão; usuário com 1 perfil
@@ -203,6 +282,8 @@ abr/2027 (texto informativo). Dia do envio e atividade do MEI: **[PENDENTE — p
 **RF-017 Visão consolidada no painel (Must)** — O painel web mostra filtro por perfil (PF/MEI/PJ/
 Todos) e cards por perfil com entradas, saídas e saldo do mês; "Todos" soma sem contar
 transferências em dobro. Lançamentos do WhatsApp aparecem no painel e vice-versa.
+*Nota v1.3: filtro, cartões e soma foram antecipados pela Entrega 1B (RF-021, RF-022). Aqui resta
+validar o acesso de quem se cadastrou pelo WhatsApp e a soma com transferências (RF-012).*
 - Dado um usuário cadastrado pelo WhatsApp, quando entrar no painel (método da pergunta 1), então vê os mesmos lançamentos.
 - Dado filtro "MEI", então só aparecem lançamentos do MEI.
 
@@ -222,7 +303,8 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 ### Calendário alvo
 | Quando | O quê |
 |---|---|
-| Dez/2026 | Entregas 1, 2 e 3 → beta com 10–20 pessoas |
+| Dez/2026 | Entregas 1, 1B (painel por perfil), 2 e 3 → beta com 10–20 pessoas |
+| Antes do lançamento | Configuração da Meta/WhatsApp e domínio (por último, decisão de 15/12) |
 | Jan/2027 | Lançamento (exige decisão de gateway ou cobrança manual — pergunta 5) |
 | Fev–mar/2027 | Entrega 4 (foco IR) |
 | Abr/2027 | Campanha "DAS em dia" (fim da janela do perdão) |
@@ -296,6 +378,8 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 4. Datas e "mês" usam o fuso America/Sao_Paulo.
 5. Categoria provisória de lançamentos via WhatsApp: "Variáveis" (saída) e "Renda Extra" (entrada), até a pergunta 6 ser respondida.
 6. A cota grátis de respostas da Meta informada pelo dono será conferida na tabela de preços vigente antes do lançamento.
+7. Categorias de empresa (RF-026): a lista provisória da Entrega 1B vale para MEI e PJ até o dono responder a pergunta 6; trocar depois não altera lançamentos já gravados.
+8. A última escolha de perfil (RF-021) é salva na conta, não no aparelho, para valer em qualquer dispositivo.
 
 ## 12. Perguntas em aberto ([PENDENTE] para o dono)
 1. ~~**Cadastro e e-mail:**~~ DECIDIDO 15/12: link mágico no e-mail (o do convite). — como o usuário do WhatsApp entra depois no painel? (a) pedir e-mail no WhatsApp e mandar link mágico; (b) login por número com código enviado pelo próprio WhatsApp; (c) e-mail só quando ele quiser usar o painel.
@@ -303,7 +387,8 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 3. ~~**Usuários atuais do beta:**~~ DECIDIDO 15/12: lançamentos viram PF; ligam o número mandando o código de convite e clicando no link mágico do e-mail. — os lançamentos existentes viram todos perfil PF? E eles ligam o número de WhatsApp como (a) pelo painel, (b) mandando mensagem e confirmando o e-mail?
 4. **DAS:** em que dia enviar o lembrete (sugestão: dia 15, vencimento dia 20)? Perguntar a atividade do MEI (serviço/comércio/ambos) ao criar o perfil, para o valor do DAS?
 5. **Fim do trial sem gateway:** (a) beta inteiro grátis até o gateway existir; (b) bloquear lançamentos e cobrar via Pix manual; (c) decidir o gateway antes de jan/2027.
-6. **Categorias e transferência:** usar as categorias atuais ou criar categorias por perfil (ex.: MEI "Serviços prestados", "Impostos")? Sintaxe preferida para transferência: "transferi 1000 pj pf" ou "tirei 1000 do pj"?
+6. **Categorias e transferência:** usar as categorias atuais ou criar categorias por perfil (ex.: MEI "Serviços prestados", "Impostos")? Sintaxe preferida para transferência: "transferi 1000 pj pf" ou "tirei 1000 do pj"? (Lista provisória de categorias de empresa já usada no RF-026 — confirmar ou trocar.)
+8. ~~**Criar MEI/PJ no painel (RF-023):**~~ DECIDIDO 15/12: PJ só com o nome; rótulo "Empresa (PJ)". — além do nome, pedir (a) nada mais; (b) CNPJ opcional; (c) CNPJ obrigatório? E o rótulo de PJ na interface: "Empresa (PJ)" ou só "PJ"?
 7. ~~**Acesso:**~~ DECIDIDO 15/12: só com convite (reaproveita `beta_invites`). — cadastro pelo WhatsApp fica aberto a qualquer número ou exige código de convite enquanto for beta (10–20 pessoas)?
 
 ## 13. Roadmap pós-MVP
@@ -318,4 +403,6 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 | Versão | Data | Mudança |
 |---|---|---|
 | 1.0 | 2026-12-14 | Criação. Nova direção: assistente no WhatsApp com perfis PF/MEI/PJ e alertas de 2027. RF-001 a RF-019. |
+| 1.3 | 2026-12-15 | Dono decidiu o painel por perfil: nova Entrega 1B (antes da Entrega 2) com RF-020 a RF-026 — tela de escolha de perfil, seletor no topo, "Tudo junto" só consulta, criar MEI/PJ no painel, versão de empresa, lançamento no perfil ativo, categorias de empresa provisórias. RF-017 parcialmente antecipado. Meta/WhatsApp e domínio ficam para o fim. Premissas 7–8 e pergunta 8 novas. |
+| 1.2 | 2026-12-15 | Auditoria de segurança: cadastro novo também exige o link no e-mail (ter o código não basta). Retenção LGPD: cadastros abandonados apagados em 48h, ids de mensagem em 7 dias, dados do número apagados com a conta. |
 | 1.1 | 2026-12-15 | Dono decidiu perguntas 1, 3 e 7: link mágico por e-mail, beta vira PF, cadastro só com convite. Aprovado para a Entrega 1. |

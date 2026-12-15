@@ -410,7 +410,19 @@ SUPABASE_SERVICE_ROLE_KEY=     # só servidor — usada SÓ pelos webhooks/rotas
 PLUGGY_CLIENT_ID= PLUGGY_CLIENT_SECRET= PLUGGY_WEBHOOK_SECRET=
 WHATSAPP_TOKEN= WHATSAPP_PHONE_NUMBER_ID= WHATSAPP_APP_SECRET= WHATSAPP_VERIFY_TOKEN=
 WHATSAPP_TEMPLATE_NAME= WHATSAPP_TEMPLATE_LANG=   # template de Utilidade aprovado na Meta
+
+# Entrega 1 — cadastro e lançamentos pelo WhatsApp (docs/PRD.md)
+APP_URL=                       # URL pública usada nos links do bot (termos, login, link mágico)
+WHATSAPP_SIGNUP_ENABLED=       # 'true' liga o cadastro de números novos (só com convite)
 ```
+
+Bot do WhatsApp (Entrega 1): `lib/whatsapp-bot.ts` orquestra (service role,
+sempre filtrando pelo `user_id` dono do número); regras puras em
+`lib/whatsapp-lancamento.ts`, `lib/whatsapp-cadastro.ts`, `lib/perfis.ts` e
+`lib/planos.ts`. O número só é ligado a uma conta depois do clique no link do
+e-mail e da confirmação em `/vincular-whatsapp`. Tabelas e RPCs em
+`supabase/2026-12-16-entrega1-multiusuario.sql`. "Perfil" (tabela `perfis`,
+PF/MEI/PJ) não é `profiles` (a conta) nem o perfil financeiro de 5 estágios.
 
 As flags estão em `lib/features.ts` e são **desligadas por padrão**: botão que
 sempre falha é pior que botão ausente. O login com Google exige também habilitar

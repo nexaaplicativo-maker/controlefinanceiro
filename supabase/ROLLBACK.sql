@@ -25,6 +25,45 @@
 
 
 -- =============================================================================
+-- [DESTRUTIVO] Reverter 2026-12-16-entrega1-multiusuario.sql
+--   Perde: perfis (PF/MEI/PJ) e a ligação lançamento->perfil, assinaturas/trial,
+--   estado de cadastro pelo WhatsApp e a fila de idempotência de mensagens.
+--   Efeito no app: o bot do WhatsApp multiusuário para de funcionar; lançamentos
+--   e telas do painel continuam (perfil_id some, nada mais usa).
+--
+--   NÃO reverte handle_new_user (a versão nova, com e-mail, é a correta; a antiga
+--   quebra cadastro). Não mexe em profiles.whatsapp_phone/aceite já gravados.
+--
+--   ANTES: select * from public.perfis; select * from public.subscriptions;
+--          select * from public.whatsapp_signups;   -> salve os CSVs
+-- =============================================================================
+/*
+drop function if exists public.criar_perfil(uuid, text);
+drop function if exists public.link_whatsapp_existing(uuid, text, uuid, text);
+drop function if exists public.complete_whatsapp_signup(uuid, text, uuid, text);
+drop function if exists public._whatsapp_ativar_conta(uuid, text, uuid, text);
+
+drop trigger if exists trg_profiles_apaga_dados_whatsapp on public.profiles;
+drop function if exists public.profiles_apaga_dados_whatsapp();
+drop table if exists public.whatsapp_signups;
+drop table if exists public.whatsapp_inbound;
+drop table if exists public.subscriptions;
+
+drop trigger if exists trg_transactions_perfil_padrao on public.transactions;
+drop function if exists public.transactions_preenche_perfil();
+alter table public.transactions drop constraint if exists transactions_perfil_user_fkey;
+drop index if exists public.transactions_perfil_id_idx;
+alter table public.transactions drop column if exists perfil_id;
+
+drop trigger if exists trg_profiles_perfil_padrao on public.profiles;
+drop function if exists public.profiles_cria_perfil_padrao();
+drop table if exists public.perfis;   -- leva junto os triggers da tabela
+drop function if exists public.perfis_protege_padrao();
+drop function if exists public._garantir_perfil_pf(uuid);
+*/
+
+
+-- =============================================================================
 -- [DESTRUTIVO] Reverter 2026-12-14-open-finance-whatsapp.sql
 --   Perde: o vínculo dos bancos conectados, o número de WhatsApp e a marca de
 --   quais lançamentos vieram do banco (external_id/source).

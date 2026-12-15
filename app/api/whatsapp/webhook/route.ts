@@ -1,9 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { createHmac, timingSafeEqual } from 'crypto';
-import { getSupabaseAdmin } from '../../../../lib/supabase-admin';
-import { sendWhatsApp } from '../../../../lib/whatsapp';
-import { buildMonthSummary, isSummaryCommand } from '../../../../lib/open-finance';
-import { mesAtual } from '../../../../lib/data';
+import { handleMensagem } from '../../../../lib/whatsapp-bot';
 
 export const runtime = 'nodejs';
 
@@ -31,14 +28,18 @@ function validSignature(raw: string, header: string | null) {
 }
 
 interface MetaWebhook {
-  entry?: { changes?: { value?: { messages?: { from?: string; type?: string; text?: { body?: string } }[] } }[] }[];
+  entry?: {
+    changes?: {
+      value?: { messages?: { id?: string; from?: string; timestamp?: string; type?: string; text?: { body?: string } }[] };
+    }[];
+  }[];
 }
 
 /**
- * 2) Mensagens que o dono manda para o número do Nexa.
- * Qualquer mensagem abre a janela de 24h (avisos de graça). "saldo" ou
- * "resumo" devolvem o resumo do mês. Número desconhecido é ignorado em
- * silêncio — responder confirmaria a um estranho que o número existe.
+ * 2) Mensagens recebidas no número do Nexa. A assinatura já foi conferida;
+ * o resto (deduplicação, cadastro, lançamento, resposta) é de
+ * `lib/whatsapp-bot.ts`, dentro do `after()` para devolver o 200 à Meta na
+ * hora — se ela não recebe a tempo, reentrega a mesma mensagem.
  */
 export async function POST(req: Request) {
   const raw = await req.text();
@@ -52,29 +53,27 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ ok: true });
   }
-  const msg = body.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
-  if (!msg?.from || msg.type !== 'text') return NextResponse.json({ ok: true });
-  const from = msg.from;
-  const text = msg.text?.body || '';
+  // A Meta pode juntar várias mensagens numa entrega: processa todas, em ordem.
+  // Áudio e outros tipos ficam para a Entrega 2.
+  const recebidas = (body.entry || [])
+    .flatMap((e) => e.changes || [])
+    .flatMap((c) => c.value?.messages || [])
+    .filter((m) => m.id && m.from && m.type === 'text')
+    .map((m) => ({
+      messageId: m.id as string,
+      from: m.from as string,
+      text: (m.text?.body || '').slice(0, 1000),
+      timestamp: m.timestamp || String(Math.floor(Date.now() / 1000)),
+    }));
+  if (recebidas.length === 0) return NextResponse.json({ ok: true });
 
   after(async () => {
-    try {
-      const db = getSupabaseAdmin();
-      const { data: profile } = await db.from('profiles').select('id').eq('whatsapp_phone', from).maybeSingle();
-      if (!profile) return;
-
-      if (isSummaryCommand(text)) {
-        const { data: txs } = await db
-          .from('transactions')
-          .select('amount, type')
-          .eq('user_id', profile.id)
-          .gte('date', `${mesAtual()}-01`);
-        await sendWhatsApp(from, buildMonthSummary(txs || []));
-      } else {
-        await sendWhatsApp(from, '✅ Nexa ativo. Você vai receber os avisos de entrada e saída. Mande "saldo" para ver o resumo do mês.');
+    for (const recebida of recebidas) {
+      try {
+        await handleMensagem(recebida);
+      } catch (err) {
+        console.error('webhook WhatsApp:', err instanceof Error ? err.message : 'erro desconhecido');
       }
-    } catch (err) {
-      console.error('webhook WhatsApp:', err instanceof Error ? err.message : 'erro desconhecido');
     }
   });
 

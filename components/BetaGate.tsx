@@ -6,6 +6,7 @@ import { KeyRound, Loader2, LogOut, ShieldCheck, FileText } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { getUserId } from "../lib/session";
 import { toast } from "./Toast";
+import { TERMS_VERSION } from "../lib/termos";
 
 /**
  * Portão do beta fechado.
@@ -19,8 +20,7 @@ import { toast } from "./Toast";
  * onde todo mundo passa obrigatoriamente antes de usar o app.
  */
 
-/** Suba esta versão quando os termos mudarem: quem aceitou o antigo reaceita. */
-export const TERMS_VERSION = '2026-10-02';
+export { TERMS_VERSION };
 
 type Estado = 'verificando' | 'liberado' | 'precisa-convite' | 'precisa-termos';
 

@@ -25,7 +25,7 @@ describe('parseValorBR', () => {
     expect(parseValorBR(raw)).toBe(cent);
   });
 
-  it.each(['', 'abc', '0', '0,00', '1,2,3', '12.34.56', '-45'])('recusa %s', (raw) => {
+  it.each(['', 'abc', '0', '0,00', '1,2,3', '12.34.56', '-45', '1,200'])('recusa %s', (raw) => {
     expect(parseValorBR(raw)).toBeNull();
   });
 });

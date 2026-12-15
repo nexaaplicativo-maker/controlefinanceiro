@@ -31,6 +31,8 @@ export interface LancamentoLido {
  */
 export function parseValorBR(raw: string): number | null {
   const s = raw.trim().replace(/^r\$\s*/i, '');
+  // "1,200" pode ser mil e duzentos (jeito americano) ou 1,20: não adivinha.
+  if (/^\d{1,3},\d{3}$/.test(s)) return null;
   let normal: string;
   if (/^\d{1,3}(\.\d{3})*,\d{1,2}$/.test(s) || /^\d+,\d{1,2}$/.test(s)) {
     normal = s.replace(/\./g, '').replace(',', '.');
@@ -123,8 +125,10 @@ export const MSG_ERRO_GRAVAR = 'Não consegui registrar, tente de novo.';
 export const MSG_AJUDA =
   'Não entendi. Exemplos:\n• gastei 45 mercado\n• pj recebi 800 cliente\n• mei paguei 200 fornecedor\nMande "saldo" para ver o resumo do mês.';
 
-export function perguntaCriarPerfil(tipo: TipoPerfil): string {
-  return `Você ainda não tem o perfil ${rotuloPerfil(tipo)}. Quer criar agora? Responda "sim" e eu registro esse lançamento nele.`;
+export function perguntaCriarPerfil(tipo: TipoPerfil, l: Pick<LancamentoLido, 'type' | 'centavos' | 'descricao'>): string {
+  const valor = formatMoney(l.centavos / 100).replace(/\u00a0/g, ' ');
+  const rotulo = l.type === 'income' ? 'entrada' : 'saída';
+  return `Você ainda não tem o perfil ${rotuloPerfil(tipo)}. Quer criar agora? Responda "sim" e eu registro nele a ${rotulo} de ${valor} – ${l.descricao}.`;
 }
 
 export interface LinhaTransacao {

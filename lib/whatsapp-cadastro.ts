@@ -86,6 +86,15 @@ export function maskEmail(email: string): string {
   return `${user.slice(0, 2)}***@${dominio}`;
 }
 
+/** "+55 11 ****-1234": mostra o suficiente para a pessoa reconhecer o próprio número. */
+export function maskPhone(digitos: string): string {
+  const d = digitos.replace(/\D/g, '');
+  if (d.length < 8) return '****';
+  const final = d.slice(-4);
+  if (d.startsWith('55') && d.length >= 12) return `+55 ${d.slice(2, 4)} ****-${final}`;
+  return `+${d.slice(0, 2)} ****-${final}`;
+}
+
 export function nomeValido(texto: string): string | null {
   const n = texto.trim().replace(/\s+/g, ' ');
   if (n.length < 2 || n.length > 60) return null;

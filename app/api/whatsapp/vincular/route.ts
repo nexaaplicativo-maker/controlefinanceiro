@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from '../../../../lib/supabase-admin';
 import { sendWhatsApp } from '../../../../lib/whatsapp';
 import { hashToken } from '../../../../lib/whatsapp-bot';
 import { TERMS_VERSION } from '../../../../lib/termos';
+import { maskPhone } from '../../../../lib/whatsapp-cadastro';
 
 export const runtime = 'nodejs';
 
@@ -14,14 +15,14 @@ export const runtime = 'nodejs';
  * (JWT) prova a posse do e-mail, e o token da URL prova que o pedido saiu
  * daquele número. Os dois precisam bater — só o token não basta (alguém
  * logado em outra conta não pode "pegar" o número), e só a sessão também não
- * (o número viria de onde?).
+ * (o número viria de onde?). E a pessoa confirma o número antes (`confirmar`).
  */
 export async function POST(req: Request) {
   const auth = await requireUser(req);
   if (auth.response) return auth.response;
   const { user } = auth;
 
-  const body = (await req.json().catch(() => ({}))) as { token?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { token?: unknown; confirmar?: unknown };
   const token = typeof body.token === 'string' ? body.token : '';
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) {
     return NextResponse.json({ error: 'Link inválido.' }, { status: 400 });
@@ -40,6 +41,13 @@ export async function POST(req: Request) {
   }
   if (!user.email || user.email.toLowerCase() !== String(pedido.invite_email).toLowerCase()) {
     return NextResponse.json({ error: 'Entre com a conta do e-mail que recebeu o convite.' }, { status: 403 });
+  }
+
+  // Primeiro passo: só mostra o número (mascarado) e espera a pessoa confirmar.
+  // Sem isso, um clique num e-mail de "login" que ela não pediu ligaria o
+  // número de quem disparou o pedido à conta dela.
+  if (body.confirmar !== true) {
+    return NextResponse.json({ phone: maskPhone(pedido.phone) });
   }
 
   const { error } = await db.rpc('link_whatsapp_existing', {

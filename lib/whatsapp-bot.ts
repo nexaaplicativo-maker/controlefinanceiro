@@ -58,6 +58,9 @@ export function hashToken(token: string): string {
 }
 
 const PEDIDO_VALIDADE_MS = 24 * 60 * 60 * 1000;
+const LINK_VALIDADE_MS = 60 * 60 * 1000;
+const REENVIO_MIN_MS = 10 * 60 * 1000;
+const MSG_LINK_RECENTE = 'Já mandei o link para o seu e-mail há poucos minutos. Confira a caixa de entrada e o spam.';
 
 interface SignupRow {
   phone: string;
@@ -68,6 +71,7 @@ interface SignupRow {
   terms_accepted_at: string | null;
   code_attempts: number;
   pending: PendingLancamento | null;
+  link_expires_at: string | null;
   updated_at: string;
 }
 
@@ -88,6 +92,17 @@ export async function handleMensagem(msg: MensagemRecebida): Promise<void> {
     throw new Error(`whatsapp_inbound: ${dup.code}`);
   }
 
+  try {
+    await processar(db, msg);
+  } catch (err) {
+    // Libera o message_id: sem isso, a reentrega da Meta seria descartada
+    // como repetida e a pessoa ficaria sem resposta nem lançamento.
+    await db.from('whatsapp_inbound').delete().eq('message_id', msg.messageId);
+    throw err;
+  }
+}
+
+async function processar(db: SupabaseClient, msg: MensagemRecebida): Promise<void> {
   const { data: profile } = await db.from('profiles').select('id').eq('whatsapp_phone', msg.from).maybeSingle();
   const { data: signup } = await db.from('whatsapp_signups').select('*').eq('phone', msg.from).maybeSingle<SignupRow>();
 
@@ -109,19 +124,21 @@ export async function handleMensagem(msg: MensagemRecebida): Promise<void> {
 async function mensagemDeUsuario(db: SupabaseClient, userId: string, msg: MensagemRecebida, signup: SignupRow | null) {
   // Resposta a "Quer criar o perfil PJ?"
   if (signup?.step === 'confirmar_perfil' && signup.pending) {
-    await db.from('whatsapp_signups').delete().eq('phone', msg.from);
     const vencido = Date.now() - Date.parse(signup.updated_at) > PEDIDO_VALIDADE_MS;
     if (!vencido && isSim(msg.text)) {
       const p = signup.pending;
       const { data: perfilId, error } = await db.rpc('criar_perfil', { p_user_id: userId, p_tipo: p.tipo });
       if (error || !perfilId) {
+        // O pedido fica guardado: um novo "sim" tenta de novo.
         await sendWhatsApp(msg.from, MSG_ERRO_GRAVAR);
         return;
       }
-      await gravarLancamento(db, msg.from, userId, { id: perfilId as string, tipo: p.tipo }, p.lancamento, p.messageId, p.timestamp);
+      const ok = await gravarLancamento(db, msg.from, userId, { id: perfilId as string, tipo: p.tipo }, p.lancamento, p.messageId, p.timestamp);
+      if (ok) await db.from('whatsapp_signups').delete().eq('phone', msg.from);
       return;
     }
     // Qualquer outra coisa cancela o pedido e segue como mensagem nova.
+    await db.from('whatsapp_signups').delete().eq('phone', msg.from);
   }
 
   if (isSummaryCommand(msg.text)) {
@@ -144,13 +161,20 @@ async function mensagemDeUsuario(db: SupabaseClient, userId: string, msg: Mensag
   const r = resolvePerfil(lido.prefixo, (perfis || []) as PerfilLike[]);
   if (!r.ok) {
     const pending: PendingLancamento = { tipo: r.faltando, lancamento: lido, messageId: msg.messageId, timestamp: msg.timestamp };
-    await db.from('whatsapp_signups').upsert({
+    // Um pedido por vez: um segundo lançamento sem perfil substitui o primeiro,
+    // e a pergunta mostra qual vai ser gravado.
+    const { error } = await db.from('whatsapp_signups').upsert({
       phone: msg.from,
       step: 'confirmar_perfil',
       pending,
       updated_at: new Date().toISOString(),
     });
-    await sendWhatsApp(msg.from, perguntaCriarPerfil(r.faltando));
+    if (error) {
+      console.error('pedido de perfil não gravado, código', error.code);
+      await sendWhatsApp(msg.from, MSG_ERRO_GRAVAR);
+      return;
+    }
+    await sendWhatsApp(msg.from, perguntaCriarPerfil(r.faltando, lido));
     return;
   }
   await gravarLancamento(db, msg.from, userId, r.perfil, lido, msg.messageId, msg.timestamp);
@@ -164,16 +188,17 @@ async function gravarLancamento(
   lido: LancamentoLido,
   messageId: string,
   timestamp: string,
-) {
+): Promise<boolean> {
   const linha = toLinhaTransacao(lido, { userId, perfilId: perfil.id, messageId, timestamp });
   const { error } = await db.from('transactions').insert(linha);
   // 23505 = external_id repetido: a mesma mensagem já virou lançamento.
   if (error && error.code !== '23505') {
     console.error('whatsapp lançamento falhou, código', error.code);
     await sendWhatsApp(phone, MSG_ERRO_GRAVAR);
-    return;
+    return false;
   }
   if (!error) await sendWhatsApp(phone, formatConfirmacao(lido, perfil.tipo));
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,10 +248,25 @@ async function mensagemDeCadastro(db: SupabaseClient, msg: MensagemRecebida, row
     const resultado = await consultarConvite(db, passo.efeito.codigo);
     passo = aplicarConvite(passo.estado, resultado, agora);
     if (resultado.tipo === 'conta_existente') {
+      // No máximo 1 e-mail a cada 10 min por número: o link vale 1h, então
+      // "expira daqui a mais de 50 min" = foi enviado há menos de 10.
+      // Vale também por convite: vários números com o mesmo código não
+      // disparam uma rajada de e-mails para a mesma pessoa.
+      const limite = new Date(agora.getTime() + LINK_VALIDADE_MS - REENVIO_MIN_MS).toISOString();
+      const { count: recentesDoConvite } = await db
+        .from('whatsapp_signups')
+        .select('phone', { count: 'exact', head: true })
+        .eq('invite_id', resultado.inviteId)
+        .gt('link_expires_at', limite);
+      const ultimoLink = row?.link_expires_at ? Date.parse(row.link_expires_at) : 0;
+      if (ultimoLink - agora.getTime() > LINK_VALIDADE_MS - REENVIO_MIN_MS || (recentesDoConvite ?? 0) > 0) {
+        await sendWhatsApp(msg.from, MSG_LINK_RECENTE);
+        return;
+      }
       const token = randomBytes(32).toString('base64url');
       await salvarEstado(db, msg.from, passo.estado, {
         link_token_hash: hashToken(token),
-        link_expires_at: new Date(agora.getTime() + 60 * 60 * 1000).toISOString(),
+        link_expires_at: new Date(agora.getTime() + LINK_VALIDADE_MS).toISOString(),
       });
       const { error } = await db.auth.signInWithOtp({
         email: resultado.email,
@@ -315,8 +355,13 @@ async function criarConta(db: SupabaseClient, phone: string, e: EstadoCadastro):
     // profiles → auth.users não tem cascade: apaga antes, senão o deleteUser falha.
     // perfis e subscriptions caem em cascata junto com a conta.
     await db.from('profiles').delete().eq('id', data.user.id);
-    const { error: delError } = await db.auth.admin.deleteUser(data.user.id);
-    if (delError) console.error('rollback do cadastro falhou, conta órfã:', data.user.id);
+    // Uma conta órfã travaria o e-mail do convite para sempre (createUser
+    // recusa e-mail repetido): tenta duas vezes antes de desistir.
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      const { error: delError } = await db.auth.admin.deleteUser(data.user.id);
+      if (!delError) break;
+      if (tentativa === 1) console.error('rollback do cadastro falhou, conta órfã:', data.user.id);
+    }
     return false;
   }
   return true;

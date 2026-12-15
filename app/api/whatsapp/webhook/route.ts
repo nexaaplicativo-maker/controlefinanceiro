@@ -53,21 +53,27 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ ok: true });
   }
-  const msg = body.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+  // A Meta pode juntar várias mensagens numa entrega: processa todas, em ordem.
   // Áudio e outros tipos ficam para a Entrega 2.
-  if (!msg?.id || !msg.from || msg.type !== 'text') return NextResponse.json({ ok: true });
-  const recebida = {
-    messageId: msg.id,
-    from: msg.from,
-    text: (msg.text?.body || '').slice(0, 1000),
-    timestamp: msg.timestamp || String(Math.floor(Date.now() / 1000)),
-  };
+  const recebidas = (body.entry || [])
+    .flatMap((e) => e.changes || [])
+    .flatMap((c) => c.value?.messages || [])
+    .filter((m) => m.id && m.from && m.type === 'text')
+    .map((m) => ({
+      messageId: m.id as string,
+      from: m.from as string,
+      text: (m.text?.body || '').slice(0, 1000),
+      timestamp: m.timestamp || String(Math.floor(Date.now() / 1000)),
+    }));
+  if (recebidas.length === 0) return NextResponse.json({ ok: true });
 
   after(async () => {
-    try {
-      await handleMensagem(recebida);
-    } catch (err) {
-      console.error('webhook WhatsApp:', err instanceof Error ? err.message : 'erro desconhecido');
+    for (const recebida of recebidas) {
+      try {
+        await handleMensagem(recebida);
+      } catch (err) {
+        console.error('webhook WhatsApp:', err instanceof Error ? err.message : 'erro desconhecido');
+      }
     }
   });
 

@@ -80,7 +80,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   insert into public.profiles (id, email, role)
@@ -112,13 +112,14 @@ drop policy if exists "perfis_select_own" on public.perfis;
 create policy "perfis_select_own" on public.perfis
   for select using (auth.uid() = user_id);
 -- Escrita só pelo servidor (service role / RPCs): sem policy de escrita.
-revoke insert, update, delete on public.perfis from anon, authenticated;
+revoke all on public.perfis from anon, authenticated;
+grant select on public.perfis to authenticated;
 
 -- Não apaga nem desmarca o padrão, nem troca dono/tipo.
 -- Exceção: a exclusão de conta (o auth.users já sumiu quando o cascade chega aqui).
 create or replace function public.perfis_protege_padrao()
 returns trigger language plpgsql
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if tg_op = 'DELETE' then
@@ -152,7 +153,7 @@ create or replace function public._garantir_perfil_pf(p_user_id uuid)
 returns uuid
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_id uuid;
@@ -173,7 +174,7 @@ create or replace function public.profiles_cria_perfil_padrao()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   perform public._garantir_perfil_pf(new.id);
@@ -199,7 +200,7 @@ create or replace function public.transactions_preenche_perfil()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if new.perfil_id is null and new.user_id is not null then
@@ -271,7 +272,8 @@ alter table public.subscriptions enable row level security;
 drop policy if exists "subscriptions_select_own" on public.subscriptions;
 create policy "subscriptions_select_own" on public.subscriptions
   for select using (auth.uid() = user_id);
-revoke insert, update, delete on public.subscriptions from anon, authenticated;
+revoke all on public.subscriptions from anon, authenticated;
+grant select on public.subscriptions to authenticated;
 
 
 -- 4) Tabelas internas do bot (só service role) --------------------------------
@@ -326,7 +328,7 @@ create or replace function public._whatsapp_ativar_conta(
 ) returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_email    text;
@@ -411,7 +413,7 @@ create or replace function public.complete_whatsapp_signup(
 ) returns jsonb
 language sql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   select public._whatsapp_ativar_conta(p_user_id, p_phone, p_invite_id, p_terms_version);
 $$;
@@ -426,7 +428,7 @@ create or replace function public.link_whatsapp_existing(
 ) returns jsonb
 language sql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   select public._whatsapp_ativar_conta(p_user_id, p_phone, p_invite_id, p_terms_version);
 $$;
@@ -436,7 +438,7 @@ create or replace function public.criar_perfil(p_user_id uuid, p_tipo text)
 returns uuid
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_id uuid;

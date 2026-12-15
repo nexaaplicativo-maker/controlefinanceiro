@@ -5,6 +5,7 @@ import {
   estadoInicial,
   isAceite,
   maskEmail,
+  maskPhone,
   nomeValido,
   normalizarCodigo,
   MAX_TENTATIVAS_CODIGO,
@@ -102,6 +103,11 @@ describe('auxiliares', () => {
   it('maskEmail', () => {
     expect(maskEmail('ab@c.com')).toBe('ab***@c.com');
     expect(maskEmail('quebrado')).toBe('***');
+  });
+  it('maskPhone', () => {
+    expect(maskPhone('5511999981234')).toBe('+55 11 ****-1234');
+    expect(maskPhone('14155550123')).toBe('+14 ****-0123');
+    expect(maskPhone('123')).toBe('****');
   });
   it('nomeValido', () => {
     expect(nomeValido('  maria   da silva ')).toBe('maria da silva');

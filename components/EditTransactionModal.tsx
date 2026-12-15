@@ -10,6 +10,7 @@ import { getUserId } from "../lib/session";
 import { recordCorrection } from "../lib/corrections-db";
 import { useModalA11y } from "../hooks/use-modal-a11y";
 import { SUBCATEGORIAS } from "../lib/subcategorias";
+import { categoriaPadrao, opcoesDeCategoria, rotuloCategoria } from "../lib/categorias-empresa";
 
 interface Transaction {
   id: string;
@@ -27,12 +28,15 @@ export function EditTransactionModal({
   isOpen, 
   onClose, 
   transaction,
-  onSave
+  onSave,
+  empresa = false
 }: { 
   isOpen: boolean; 
   onClose: () => void; 
   transaction: Transaction | null;
   onSave?: () => void;
+  /** O lançamento é de um perfil MEI/PJ: usa as categorias de empresa (RF-026). */
+  empresa?: boolean;
 }) {
   const a11yRef = useModalA11y(isOpen, onClose);
   const [type, setType] = useState<'expense' | 'income'>('expense');
@@ -75,10 +79,8 @@ export function EditTransactionModal({
 
   const handleTypeChange = (newType: 'expense' | 'income') => {
     setType(newType);
-    if (newType === 'income' && category !== 'Salário' && category !== 'Investimentos') {
-      setCategory('Salário');
-    } else if (newType === 'expense' && category === 'Salário') {
-      setCategory('Variáveis');
+    if (!opcoesDeCategoria(newType, empresa, customCategories).includes(category)) {
+      setCategory(categoriaPadrao(newType, empresa));
     }
   };
 
@@ -174,27 +176,11 @@ export function EditTransactionModal({
                   <label className="block text-sm font-medium text-ink-2 mb-1.5">Categoria</label>
                   <div className="relative">
                     <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-field py-3 pl-4 pr-10 text-ink focus:outline-none focus:border-brand transition-colors appearance-none cursor-pointer">
-                      {type === 'expense' ? (
-                      <>
-                        <option value="Variáveis">Variáveis</option>
-                        <option value="Contas Fixas">Contas Fixas</option>
-                        <option value="Cartões">Cartões</option>
-                        <option value="Investimentos">Investimentos</option>
-                        {customCategories.filter(c => c.type === 'expense').map(c => (
-                           <option key={c.id} value={c.name}>{c.name}</option>
-                        ))}
-                      </>
-                    ) : (
-                      <>
-                        <option value="Salário">Salário</option>
-                        <option value="Investimentos">Investimentos</option>
-                        <option value="Vendas">Vendas</option>
-                        <option value="Outros">Outros</option>
-                        {customCategories.filter(c => c.type === 'income').map(c => (
-                           <option key={c.id} value={c.name}>{c.name}</option>
-                        ))}
-                        </>
-                      )}
+                      {/* A categoria gravada entra na lista mesmo fora dela: editar
+                          não pode trocar em silêncio uma categoria antiga (RF-026). */}
+                      {opcoesDeCategoria(type, empresa, customCategories, transaction?.type === type ? transaction.category : undefined).map(c => (
+                        <option key={c} value={c}>{rotuloCategoria(c)}</option>
+                      ))}
                     </select>
                     <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-3 pointer-events-none" />
                   </div>
@@ -229,7 +215,7 @@ export function EditTransactionModal({
                 </div>
               </div>
 
-              {type === 'expense' && (
+              {type === 'expense' && !empresa && (
                 <div className="mt-4">
                   <label className="block text-sm font-medium text-ink-2 mb-1.5">
                     Onde foi o gasto <span className="text-ink-3 font-normal">(opcional)</span>

@@ -14,6 +14,13 @@ import { Sheet } from "./ui/Sheet";
  */
 export const EVENTO_MODO_SELECAO = 'nexa:modo-selecao';
 
+/**
+ * Avisa a barra do modo do painel (`detail: { modo: 'pessoal' | 'empresa' | 'todos' }`),
+ * na troca de perfil (Entrega 1B). Fora do Pessoal some "Cartões"; em "Tudo
+ * junto", que é só consulta, some o "+".
+ */
+export const EVENTO_PERFIL_ATIVO = 'nexa:perfil-ativo';
+
 function Ponto({ ativo }: { ativo: boolean }) {
   return (
     <span
@@ -27,6 +34,17 @@ export function BottomNav() {
   const [isFabOpen, setIsFabOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('home');
   const [selecaoAtiva, setSelecaoAtiva] = useState(false);
+  const [modoPerfil, setModoPerfil] = useState<'pessoal' | 'empresa' | 'todos'>('pessoal');
+
+  useEffect(() => {
+    const aoMudar = (e: Event) => {
+      const modo = (e as CustomEvent<{ modo: 'pessoal' | 'empresa' | 'todos' }>).detail?.modo ?? 'pessoal';
+      setModoPerfil(modo);
+      if (modo === 'todos') setIsFabOpen(false);
+    };
+    window.addEventListener(EVENTO_PERFIL_ATIVO, aoMudar);
+    return () => window.removeEventListener(EVENTO_PERFIL_ATIVO, aoMudar);
+  }, []);
 
   useEffect(() => {
     const aoMudar = (e: Event) => {
@@ -81,16 +99,18 @@ export function BottomNav() {
               <span className="text-xs font-medium">Início</span>
               <Ponto ativo={activeTab === 'home'} />
             </button>
+            {modoPerfil === 'pessoal' && (
             <button onClick={() => openModal('cartoes')} className={`flex flex-col items-center gap-0.5 min-w-[56px] py-2 transition-colors cursor-pointer ${activeTab === 'cartoes' ? 'text-brand' : 'text-ink-3 hover:text-brand'}`}>
               <CreditCard className="h-[22px] w-[22px]" />
               <span className="text-xs font-medium">Cartões</span>
               <Ponto ativo={activeTab === 'cartoes'} />
             </button>
+            )}
           </div>
 
           {/* Some em vez de desabilitar: botão desabilitado continua ocupando a
               zona do polegar sobre a barra de seleção da lista. */}
-          {naVisaoGeral && !selecaoAtiva && (
+          {naVisaoGeral && !selecaoAtiva && modoPerfil !== 'todos' && (
             <div className="absolute left-1/2 -top-6 -translate-x-1/2">
               {/* Com a IA desligada sobraria uma opção só na folha — então o
                   botão lança direto, sem abrir menu de um item. */}

@@ -163,6 +163,28 @@ está em `lib/`, com teste.
   passam o valor exato da página (líquido de resgates / entradas menos saídas) e o
   modal suprime o "% do total" por item.
 
+### Perfis no painel (Entrega 1B, RF-020 a RF-026)
+Depois do login, quem tem 2+ perfis vê `components/EscolherPerfil.tsx` (tela
+cheia) se não houver escolha salva; com 1 perfil, nada muda. A faixa
+`components/SeletorPerfil.tsx` troca de perfil a qualquer momento, e existe
+"Tudo junto" (`'todos'`). **O filtro é em memória**: `app/page.tsx` carrega
+`todasTransacoes` como antes e deriva `allTransactions` com `filtrarPorPerfil`
+— todo o resto da página continua lendo `allTransactions`, então qualquer
+cálculo novo já nasce filtrado. Lançamento sem `perfil_id` (legado) conta como
+PF. O modo (`'pessoal'`\|`'empresa'`\|`'todos'`) decide o que aparece por
+`recursosDoModo` e quais modais abrem por `modalPermitido`, tudo em
+`lib/perfil-ativo.ts` (testado): na empresa somem jornada, "Quanto sobra",
+cartões, casal e poupar, e entra `components/ResumoPerfil.tsx` (entradas,
+saídas, resultado); em "Tudo junto" não se lança (não haveria perfil de
+destino) e o resumo é por perfil. **"Tudo junto" é só consulta (RF-022), e a
+trava mora nos próprios `handleEditTransaction`, `handleDeleteTransaction` e
+`handleTogglePaid` de `app/page.tsx`** — não em cada botão — para cobrir toda
+porta (lista, receitas, pilares): editar abre `components/DetalheLancamento.tsx`
+com "Abrir no perfil X". A troca de perfil grava em fila (`filaTroca`), para o
+último clique ser o que fica salvo. `TransactionModal` e `AiUploadModal`
+recebem `perfilId` e gravam nele. A exportação traz `perfis`, `subscriptions`
+e uma coluna "Perfil" no CSV (`lib/export-csv.ts`).
+
 ### A navegação NÃO usa rotas
 As ~14 "telas" do menu (Poupar, Cartões, Relatórios, Orçamentos, Metas,
 Calendário, Assinaturas, Conselheiro IA, Casal, Previsão, Raio-x, Dívidas,
@@ -197,6 +219,12 @@ emite `ativo: false`, senão sair da Visão Geral com a seleção ligada deixari
 global do app, que este documento declara não existir. A primeira emissão se
 perde (o `{children}` monta antes do `ChromeDoApp`), o que é inofensivo porque o
 valor inicial dos dois lados é `false`.
+
+O **terceiro evento**, `nexa:perfil-ativo` (`EVENTO_PERFIL_ATIVO`, também
+exportado do `BottomNav` — página do Next não pode exportar nada além do
+padrão), leva o modo do perfil (`'pessoal'`\|`'empresa'`\|`'todos'`) para a
+barra: "Cartões" só aparece no Pessoal e o `+` some em "Tudo junto". Ao
+desmontar, a página volta a emitir `'pessoal'`.
 
 O card **"Onde foi o dinheiro"** (`components/ResumoOndeFoi.tsx`) tem três
 decisões que parecem bug e não são. (1) Mostra só os **5 maiores grupos
@@ -277,7 +305,8 @@ comentário em `components/TransactionModal.tsx` registra a troca.
 > nenhum**. O que segue foi reconstruído do que o código lê e grava.
 > **Antes de qualquer `ALTER TABLE`, confira a tabela real no painel.**
 > Não invente coluna: se precisar de uma nova, diga explicitamente qual
-> `ALTER TABLE` é necessário — o dono roda o SQL à mão.
+> `ALTER TABLE` é necessário. Desde 15/12/2026 o Claude roda os SQL pela
+> Management API (regras no `CLAUDE.md`); subagentes só entregam o script.
 
 Todas as tabelas têm `id` (uuid) e `user_id` (uuid, dono da linha), e
 **todas são protegidas por RLS por dono**.
@@ -299,6 +328,7 @@ Todas as tabelas têm `id` (uuid) e `user_id` (uuid, dono da linha), e
 | `is_split` | boolean | despesa dividida com o parceiro(a) |
 | `wallet_id` | uuid \| null | → `wallets(id)` |
 | `receipt_url` | text \| null | **caminho** no Storage, não URL pública |
+| `perfil_id` | uuid, NOT NULL | → `perfis(id)` por FK composta `(perfil_id, user_id)`; um trigger preenche com o perfil padrão (PF) quando o insert não manda |
 
 ### Demais tabelas
 | Tabela | Colunas principais |
@@ -318,7 +348,12 @@ Todas as tabelas têm `id` (uuid) e `user_id` (uuid, dono da linha), e
 | `couple_settings` | `joint_wealth`, `emergency_fund`, `house_expenses` |
 | `couple_goals` | `title`, `target_amount`, `current_amount`, `color` |
 | `feedback`, `error_log` | feedback do beta e erros do cliente |
+| `perfis` | `tipo` (`'pf'`\|`'mei'`\|`'pj'`), `is_padrao`, `nome` (1–60, nulo no PF) — **não é `profiles`** (a conta) nem o perfil financeiro de 5 estágios. Todo usuário tem um PF padrão. Só leitura pelo dono; criar é pela RPC `criar_perfil` (service role) via `POST /api/perfis` |
+| `subscriptions` | `status`, `trial_start`, `trial_end`, `launch_price_cents`, `founder_position` — sem `id` (uma por usuário); só leitura pelo dono |
+| `whatsapp_signups`, `whatsapp_inbound` | estado do cadastro pelo bot e dedup de mensagens; só service role; apagadas em 48h e 7 dias |
 | `bank_connections` | `pluggy_item_id` (único), `connector_name`, `status` — Open Finance; RLS só de leitura pelo dono, escrita só pela service role |
+
+**Entrega 1 e 1B (2026-12-16):** `profiles` ganhou `perfil_ativo` (null, `'todos'` ou uuid de um perfil) — a escolha do painel fica salva na conta. Ver `supabase/2026-12-16-entrega1-multiusuario.sql` e `supabase/2026-12-16-painel-perfis.sql`.
 
 **Open Finance (2026-12-14):** `transactions` ganhou `external_id` (único, `pluggy:<id>`) e `source` (`'manual'`\|`'openfinance'`); `profiles` ganhou `whatsapp_phone` (só dígitos, único) e `whatsapp_alerts`. Triggers impedem o cliente de definir `whatsapp_phone` e de **editar** `external_id`/`source` (INSERT fica livre por causa do "Desfazer"). Ver `supabase/2026-12-14-open-finance-whatsapp.sql`.
 
@@ -341,7 +376,10 @@ MIME declarado) passaria a ser recusada pelo bucket.
 **RPCs:** `has_beta_access`, `redeem_beta_invite`, `delete_user`,
 `admin_user_stats`, `admin_platform_totals`, `admin_feedback_list`,
 `is_admin(uid)`. As de admin são `SECURITY DEFINER` e verificam elas mesmas
-quem está chamando.
+quem está chamando. As da Entrega 1 (`criar_perfil(p_user_id, p_tipo, p_nome)`,
+`complete_whatsapp_signup`, `link_whatsapp_existing`, `_whatsapp_ativar_conta`)
+são `SECURITY DEFINER` com execução **só para `service_role`**: o app as chama
+pelas rotas de servidor, depois de `requireUser`.
 
 ### Categorias (string, não enum)
 - **Despesa:** `Contas Fixas` · `Variáveis` · `Cartões` · `Investimentos`
@@ -349,6 +387,15 @@ quem está chamando.
 
 `Cartões de Crédito` ainda é aceito como sinônimo legado de `Cartões`.
 Usuários podem criar categorias próprias, que convivem com essas.
+
+**Perfis MEI/PJ (RF-026, lista provisória):** `lib/categorias-empresa.ts`.
+Entradas: Vendas · Serviços prestados · Outras entradas. Saídas: Impostos e DAS ·
+Fornecedores e mercadorias · Aluguel e contas do negócio · Ferramentas e
+software · Marketing · Transporte · Tarifas bancárias · Outras despesas. No
+formulário de lançar, a empresa vê só essas (sem as customizadas, que são do
+Pessoal); o de editar usa a lista do perfil do lançamento e sempre mantém a
+categoria já gravada. Como a categoria é texto, trocar a lista não altera o
+passado.
 
 ---
 
@@ -433,7 +480,7 @@ sem expor valor nenhum.
 
 ## 8. Limitações conhecidas — não replicar, não reportar como descoberta
 
-1. **`app/page.tsx` tem ~1.850 linhas** (eram ~2.150 antes da rodada 4) e ~30 flags de modal. É a maior fonte
+1. **`app/page.tsx` tem ~1.950 linhas** (eram ~2.150 antes da rodada 4; a Entrega 1B somou ~100) e ~30 flags de modal. É a maior fonte
    de atrito do projeto.
 2. **44 de 46 queries não têm `limit()`** — o dashboard baixa o histórico
    inteiro do usuário a cada abertura.

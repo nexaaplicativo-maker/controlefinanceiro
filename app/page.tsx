@@ -10,7 +10,7 @@ import {
   ChevronLeft, ChevronRight, Sparkles, LineChart, Target,
   PieChart as PieChartIcon, Search, Trash2, Heart, Clock, Calendar, FileText, Eye, EyeOff,
   PiggyBank, MoreHorizontal, Bot, SlidersHorizontal, CalendarClock,
-  WifiOff, RefreshCw, X, MessageSquare, Landmark
+  WifiOff, RefreshCw, X, MessageSquare, Landmark, Briefcase
 } from "lucide-react";
 
 import { TransactionRow } from "../components/TransactionRow";
@@ -75,12 +75,28 @@ import { CardQuantoSobra } from "../components/CardQuantoSobra";
 import { AlertaGargalo } from "../components/AlertaGargalo";
 import { dividirRenda, type IdDoSegmento } from "../lib/divisao-renda";
 import { calcularSobraDoMes } from "../lib/sobra-do-mes";
-import { EVENTO_MODO_SELECAO } from "../components/BottomNav";
+import { EVENTO_MODO_SELECAO, EVENTO_PERFIL_ATIVO } from "../components/BottomNav";
 import { buscarTudo, PAGINA } from "../lib/consultas";
 import { BetaGate } from "../components/BetaGate";
 import { OnboardingChecklist } from "../components/OnboardingChecklist";
 import { useOpenFinanceDisponivel, conectarBanco } from "../components/ConectarBanco";
 import type { StepId } from "../lib/onboarding";
+import { EscolherPerfil } from "../components/EscolherPerfil";
+import { SeletorPerfil } from "../components/SeletorPerfil";
+import { ResumoPerfil } from "../components/ResumoPerfil";
+import { DetalheLancamento } from "../components/DetalheLancamento";
+import {
+  resolverPerfilAtivo,
+  filtrarPorPerfil,
+  modoDoPerfil,
+  recursosDoModo,
+  modalPermitido,
+  perfilPF,
+  rotuloPerfil,
+  tiposQueFaltam,
+  type PerfilPainel,
+  type ModoPainel,
+} from "../lib/perfil-ativo";
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
@@ -111,9 +127,13 @@ const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Jul
  * Substitui o `select('*')`, que arrastava tudo que a tabela viesse a ter.
  * `is_split` entra mesmo sem ser lido na tela: o desfazer de exclusão
  * reinsere a linha que estava em memória, e coluna ausente aqui some na
- * restauração.
+ * restauração. O mesmo vale para `perfil_id`: sem ele, o "Desfazer" devolveria
+ * um lançamento do MEI para o perfil padrão (o trigger preenche o padrão).
  */
-const COLUNAS_TX = 'id, user_id, title, amount, category, subcategoria, type, date, is_paid, is_split, installment_group, installment_info, import_group, receipt_url, wallet_id, goal_id';
+/** Itens do menu "Mais ferramentas" que existem também no MEI/PJ e no "Tudo junto". */
+const FERRAMENTAS_DE_EMPRESA = new Set(['Relatórios', 'Raio-x dos gastos', 'Calendário', 'Adicionar MEI ou PJ']);
+
+const COLUNAS_TX = 'id, user_id, perfil_id, title, amount, category, subcategoria, type, date, is_paid, is_split, installment_group, installment_info, import_group, receipt_url, wallet_id, goal_id';
 
 const TX_WINDOW = (() => {
   const from = new Date();
@@ -194,11 +214,18 @@ export default function Dashboard() {
   const [isBudgetOpen, setIsBudgetOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<any>(null);
+  /** "Tudo junto" (RF-022): lançamento aberto só para consulta. */
+  const [detalheTx, setDetalheTx] = useState<any>(null);
+
+  // Modo do painel lido pelo ouvinte abaixo, que é registrado uma vez só.
+  const modoRef = useRef<ModoPainel>('pessoal');
 
   // Escutar eventos do BottomNav
   useEffect(() => {
     const handleOpenModal = (e: any) => {
       const name = e.detail;
+      // Telas "só Pessoal" não abrem no MEI/PJ, e nada lança no "Tudo junto".
+      if (!modalPermitido(name, modoRef.current)) return;
       if (name === 'casais') setIsCoupleOpen(true);
       if (name === 'relatorios') setIsReportsOpen(true);
       if (name === 'config') setIsProfileOpen(true);
@@ -274,7 +301,70 @@ export default function Dashboard() {
   const recorteAtual = `${searchQuery}|${filterPending}|${subcategoriaFiltro ?? ''}|${mostrarTodos}`;
   const [selecionados, setSelecionados] = useState<string[]>([]);
   
-  const [allTransactions, setAllTransactions] = useState<any[]>([]);
+  // TODOS os lançamentos da janela, de todos os perfis. As telas leem
+  // `allTransactions`, que é esta lista filtrada pelo perfil ativo (mais abaixo).
+  const [todasTransacoes, setAllTransactions] = useState<any[]>([]);
+
+  // Perfis PF/MEI/PJ (Entrega 1B). `perfilAtivo` = id de um perfil ou 'todos';
+  // null enquanto carrega. `escolhendoPerfil` mostra a tela de escolha.
+  const [perfis, setPerfis] = useState<PerfilPainel[]>([]);
+  const [perfilAtivo, setPerfilAtivo] = useState<string | null>(null);
+  const [escolhendoPerfil, setEscolhendoPerfil] = useState(false);
+
+  const idPF = useMemo(() => perfilPF(perfis)?.id, [perfis]);
+  const modoPainel: ModoPainel = modoDoPerfil(perfilAtivo, perfis);
+  const rec = recursosDoModo(modoPainel);
+  const perfilAtivoObj = perfis.find(p => p.id === perfilAtivo);
+  /** Etiqueta do perfil de um lançamento; sem `perfil_id` (legado) é o PF. */
+  const rotuloDoPerfilDe = (perfilId?: string | null) => {
+    const p = perfis.find(x => x.id === (perfilId || idPF));
+    return p ? rotuloPerfil(p) : 'Pessoal';
+  };
+  const trocaSeq = useRef(0);
+  const filaTroca = useRef<Promise<void>>(Promise.resolve());
+
+  /** Lançamentos do perfil ativo: TUDO o que a tela mostra e soma sai daqui.
+   *  "Tudo junto" não filtra; o Pessoal vê só o PF (a Jornada e o perfil de
+   *  5 estágios não podem contar a receita do MEI). */
+  const allTransactions = useMemo(
+    () => filtrarPorPerfil(todasTransacoes, perfilAtivo, idPF),
+    [todasTransacoes, perfilAtivo, idPF],
+  );
+
+  // A BottomNav esconde "Cartões" fora do Pessoal e o "+" no "Tudo junto".
+  useEffect(() => {
+    modoRef.current = modoPainel;
+    window.dispatchEvent(new CustomEvent(EVENTO_PERFIL_ATIVO, { detail: { modo: modoPainel } }));
+  }, [modoPainel]);
+  useEffect(() => () => {
+    window.dispatchEvent(new CustomEvent(EVENTO_PERFIL_ATIVO, { detail: { modo: 'pessoal' } }));
+  }, []);
+
+  /** Troca o perfil e salva a escolha na conta (RF-021: vale em qualquer aparelho). */
+  const trocarPerfil = async (id: string) => {
+    setPerfilAtivo(id);
+    setEscolhendoPerfil(false);
+    setDetalheTx(null);
+    // Seleção em lote não existe em "Tudo junto" e não deve atravessar perfis.
+    sairDaSelecao();
+    window.scrollTo({ top: 0 });
+    // Trocas rápidas disparam vários updates sem ordem garantida de chegada.
+    // Encadeados numa fila, o último clicado é sempre o último gravado.
+    const vez = ++trocaSeq.current;
+    filaTroca.current = filaTroca.current.then(async () => {
+      if (vez !== trocaSeq.current) return; // já há uma troca mais nova na fila
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const { error } = await supabase.from('profiles').update({ perfil_ativo: id }).eq('id', session.user.id);
+      if (error) console.warn('[perfil] escolha não salva:', error.message);
+    });
+    await filaTroca.current;
+  };
+
+  const aoCriarPerfil = (novo: PerfilPainel) => {
+    setPerfis(prev => (prev.some(p => p.id === novo.id) ? prev : [...prev, novo]));
+    void trocarPerfil(novo.id);
+  };
 
   // O grupo aberto é do mês que estava na tela. Carregá-lo para o mês seguinte
   // mostraria uma lista vazia com um filtro que a pessoa não escolheu ali.
@@ -353,7 +443,8 @@ export default function Dashboard() {
     setActiveYear(ano);
     void garantirMesCarregado(ano, mes);
   };
-  const handleOpenModal = () => setIsModalOpen(true);
+  // "Tudo junto" é só consulta (RF-022): nenhum caminho abre o lançamento.
+  const handleOpenModal = () => { if (modoRef.current !== 'todos') setIsModalOpen(true); };
 
   async function carregarPainel() {
     setErroCarregamento(null);
@@ -365,13 +456,14 @@ export default function Dashboard() {
       setUserEmail(session.user.email || "");
       setUserId(session.user.id);
 
-      const [profileResponse, txResponse, walletsResponse, goalsResponse, positionsResponse, debtsResponse] = await Promise.all([
+      const [profileResponse, txResponse, walletsResponse, goalsResponse, positionsResponse, debtsResponse, perfisResponse] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', session.user.id).single(),
         buscarTransacoesDaJanela(session.user.id),
         supabase.from('wallets').select('*').eq('user_id', session.user.id).order('created_at', { ascending: true }).limit(PAGINA),
         supabase.from('goals').select('*').eq('user_id', session.user.id).order('created_at', { ascending: true }).limit(PAGINA),
         supabase.from('investments').select('*').eq('user_id', session.user.id).order('created_at', { ascending: true }).limit(PAGINA),
-        supabase.from('debts').select('*').eq('user_id', session.user.id).order('created_at', { ascending: true }).limit(PAGINA)
+        supabase.from('debts').select('*').eq('user_id', session.user.id).order('created_at', { ascending: true }).limit(PAGINA),
+        supabase.from('perfis').select('id, tipo, is_padrao, nome').eq('user_id', session.user.id),
       ]);
 
       // As transações sustentam todo número desta tela. Sem elas não existe
@@ -395,6 +487,19 @@ export default function Dashboard() {
       }
 
       setAllTransactions(txResponse.linhas);
+
+      // Perfis: sem eles não se sabe o que filtrar, mas uma falha aqui não
+      // pode esconder os lançamentos — o painel abre com tudo, como antes da
+      // Entrega 1B, e avisa.
+      if (perfisResponse.error) {
+        toast("Não consegui carregar seus perfis (Pessoal/MEI/PJ). Mostrando todos os lançamentos.", "warning");
+      } else {
+        const lista = (perfisResponse.data || []) as PerfilPainel[];
+        setPerfis(lista);
+        const r = resolverPerfilAtivo(lista, profileResponse.data?.perfil_ativo ?? null);
+        setPerfilAtivo(r.ativo);
+        setEscolhendoPerfil(r.escolher);
+      }
 
       if (positionsResponse.data) setPositions(positionsResponse.data);
       if (debtsResponse.data) setDebts(debtsResponse.data);
@@ -634,11 +739,15 @@ export default function Dashboard() {
   }
 
   function handleEditTransaction(tx: any) {
+    // "Tudo junto" é só consulta (RF-022): toda porta de edição (lista,
+    // receitas, detalhe dos pilares) cai no detalhe com "Abrir no perfil".
+    if (modoPainel === 'todos') { setDetalheTx(tx); return; }
     setEditingTransaction(tx);
     setIsEditModalOpen(true);
   }
 
   async function handleDeleteTransaction(id: string) {
+    if (modoPainel === 'todos') { toast("Para excluir, abra o perfil do lançamento.", "warning"); return; }
     const tx = allTransactions.find(t => t.id === id);
     if (!tx) return;
 
@@ -793,6 +902,7 @@ export default function Dashboard() {
    * o atrito que esta mudança existe para tirar.
    */
   async function handleTogglePaid(id: string, currentStatus: boolean) {
+    if (modoPainel === 'todos') { toast("Para marcar como pago, abra o perfil do lançamento.", "warning"); return; }
     const newStatus = !currentStatus;
     const tx = allTransactions.find(t => t.id === id);
 
@@ -1356,11 +1466,14 @@ export default function Dashboard() {
                 ligada, dominava o gesto que a pessoa repete todo dia. A troca
                 é de ORDEM NO DOM também, e não de `order-*`: a ordem do foco
                 por teclado tem que acompanhar a ordem visual. */}
+            {/* "Tudo junto" é só consulta (RF-022): sem lançar. */}
+            {rec.lancar && (
             <motion.button onClick={handleOpenModal} className="hidden shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-brand px-5 py-2.5 font-semibold text-canvas shadow-[0_8px_28px_rgba(143,189,211,0.28)] transition-colors hover:bg-brand-strong active:scale-[0.97] cursor-pointer md:flex">
               <Plus className="w-4 h-4 shrink-0" /> <span className="text-sm">Lançar</span>
             </motion.button>
+            )}
 
-            {AI_ENABLED && (
+            {AI_ENABLED && rec.lancar && (
               <motion.button onClick={() => setIsAiModalOpen(true)} className="hidden shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line bg-white/5 px-5 py-2.5 font-medium text-ink transition-colors hover:bg-white/10 active:scale-[0.97] cursor-pointer md:flex">
                 {/* "Ler Foto" escondia o caso mais útil: ler uma fatura em PDF
                     e abrir compra por compra. */}
@@ -1429,6 +1542,14 @@ export default function Dashboard() {
                             ...(openFinanceOk ? [{ label: 'Conectar banco', icon: <Landmark className="h-4 w-4" />, action: () => { void conectarBanco(); } }] : []),
                           ],
                         },
+                        // Entrada para criar MEI/PJ de quem só tem o Pessoal (o seletor
+                        // de perfis só aparece com 2+ perfis). RF-023.
+                        ...(tiposQueFaltam(perfis).length > 0 ? [{
+                          grupo: 'Perfis',
+                          itens: [
+                            { label: 'Adicionar MEI ou PJ', icon: <Briefcase className="h-4 w-4" />, action: () => setEscolhendoPerfil(true) },
+                          ],
+                        }] : []),
                         {
                           grupo: 'Dívidas e patrimônio',
                           itens: [
@@ -1437,7 +1558,11 @@ export default function Dashboard() {
                             { label: 'Patrimônio',  icon: <LineChart className="h-4 w-4" />,          action: () => setIsInvestmentsOpen(true) },
                           ],
                         },
-                      ].map((secao, i) => (
+                      ]
+                        // MEI/PJ e "Tudo junto": só as ferramentas de consulta (RF-024).
+                        .map(secao => ({ ...secao, itens: secao.itens.filter(it => rec.ferramentasPessoais || FERRAMENTAS_DE_EMPRESA.has(it.label)) }))
+                        .filter(secao => secao.itens.length > 0)
+                        .map((secao, i) => (
                         <div key={secao.grupo} className={i > 0 ? 'mt-1 border-t border-line pt-1' : undefined}>
                           {/* 12px é o piso absoluto do sistema, e maiúsculas
                               ficam reservadas à navegação de mês e à etiqueta
@@ -1467,9 +1592,34 @@ export default function Dashboard() {
 
         </div>
 
+        {/* Perfis (RF-021): faixa própria abaixo do cabeçalho, só com 2+ perfis.
+            O cabeçalho de 320px não muda e quem só tem o Pessoal não vê nada novo. */}
+        <SeletorPerfil
+          perfis={perfis}
+          ativo={perfilAtivo}
+          onTrocar={(id) => { void trocarPerfil(id); }}
+          onAdicionar={() => setEscolhendoPerfil(true)}
+        />
+
+        {/* MEI/PJ e "Tudo junto" (RF-022, RF-024): resumo do mês no lugar da
+            Jornada e do "Quanto sobra", que são do Pessoal. */}
+        {pronto && (rec.resumoEmpresa || rec.resumoConsolidado) && (
+          <div className="mb-6">
+            <ResumoPerfil
+              modo={rec.resumoEmpresa ? 'empresa' : 'todos'}
+              transacoes={currentMonthTransactions}
+              perfis={perfis}
+              perfilAtivo={perfilAtivoObj}
+              mes={MONTHS[activeMonth]}
+              showValues={showValues}
+              onAbrirPerfil={(id) => { void trocarPerfil(id); }}
+            />
+          </div>
+        )}
+
         {/* Com o onboarding pendente o card Jornada já é o convite; o checklist
             voltaria a pedir a mesma coisa duas vezes na mesma tela. */}
-        {pronto && !insights.needsOnboarding && (
+        {pronto && rec.jornada && !insights.needsOnboarding && (
           <OnboardingChecklist
             transactions={allTransactions}
             hasDebtsRegistered={hasRegisteredDebts}
@@ -1512,7 +1662,7 @@ export default function Dashboard() {
         {/* Jornada: o estágio, a escada e o próximo passo. Substituiu o card de
             estágio e a `ReserveWidget` — o "próximo passo" é o alvo do degrau
             atual, e o ideal segue visível no mapa do caminho e em Metas. */}
-        {pronto && (
+        {pronto && rec.jornada && (
           <JornadaCard
             stage={insights.stage}
             degraus={getStageLadder(insights)}
@@ -1534,7 +1684,7 @@ export default function Dashboard() {
               Ela e a faixa de estágio respondiam a mesma pergunta — "o que
               fazer agora" — em dois lugares distantes. Virou uma linha sob o
               estágio, e só aparece quando tem algo concreto a dizer. */}
-          {pronto && !insights.needsOnboarding && dicaDoMes && (
+          {pronto && rec.jornada && !insights.needsOnboarding && dicaDoMes && (
             <motion.p
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1546,7 +1696,7 @@ export default function Dashboard() {
             </motion.p>
           )}
 
-        {pronto && (
+        {pronto && rec.quantoSobra && (
           <CardQuantoSobra
             mes={MONTHS[activeMonth].toLowerCase()}
             sobra={sobra}
@@ -1563,7 +1713,7 @@ export default function Dashboard() {
 
         {/* Só com algo a dizer: teto passado, gasto real e renda para comparar.
             Sem renda o percentual não existe, e "saudável" não é alerta. */}
-        {pronto && gargaloTier !== 'saudavel' && gargalo > 0 && rendaLiquida > 0 && (
+        {pronto && rec.quantoSobra && gargaloTier !== 'saudavel' && gargalo > 0 && rendaLiquida > 0 && (
           <AlertaGargalo
             tier={gargaloTier}
             percentual={comprometimentoRaw}
@@ -1582,7 +1732,7 @@ export default function Dashboard() {
               contêiner vazio ainda gastaria um `gap-8` do flex. `md:scroll-mt-24`
               desconta a barra superior (h-20) que é `sticky` no desktop. */}
           <div ref={ondeFoiRef} id="onde-foi-o-dinheiro" className="scroll-mt-4 empty:hidden md:scroll-mt-24">
-            {pronto && <ResumoOndeFoi transactions={currentMonthTransactions} showValues={showValues} onImportar={() => setIsAiModalOpen(true)} onSelecionar={abrirGrupo} filtroAtivo={subcategoriaFiltro} />}
+            {pronto && <ResumoOndeFoi transactions={currentMonthTransactions} showValues={showValues} onImportar={rec.lancar ? () => setIsAiModalOpen(true) : undefined} onSelecionar={abrirGrupo} filtroAtivo={subcategoriaFiltro} />}
           </div>
 
           {/* Com erro de carga a lista não existe: um "Nenhum lançamento" aqui
@@ -1621,7 +1771,7 @@ export default function Dashboard() {
                     >
                       A vencer
                     </button>
-                    {recentTransactions.length > 0 && (
+                    {recentTransactions.length > 0 && rec.lancar && (
                       <button
                         onClick={() => { if (modoSelecao) { sairDaSelecao(); } else { setAcoesAbertas(null); setModoSelecao(true); } }}
                         className={`min-h-9 cursor-pointer whitespace-nowrap rounded-field border px-3 text-xs font-medium transition-colors ${modoSelecao ? 'bg-brand/15 text-brand border-brand/30' : 'border-line bg-white/5 text-ink-2 hover:text-ink'}`}
@@ -1713,7 +1863,7 @@ export default function Dashboard() {
                       <ul className="flex flex-col gap-0.5">
                         {grupo.itens.map((tx) => (
                           <li key={tx.id}>
-                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} />
+                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} etiqueta={modoPainel === 'todos' ? rotuloDoPerfilDe(tx.perfil_id) : undefined} somenteConsulta={modoPainel === 'todos'} />
                           </li>
                         ))}
                       </ul>
@@ -1775,8 +1925,20 @@ export default function Dashboard() {
         </div>
       </main>
 
-      <TransactionModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onSave={refreshTransactions} onImportarFatura={() => { setIsModalOpen(false); setIsAiModalOpen(true); }} />
-      <EditTransactionModal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} transaction={editingTransaction} onSave={refreshTransactions} />
+      {/* RF-020: depois do login, quem tem 2+ perfis e ainda não escolheu; e o
+          "+" do seletor, para adicionar MEI/PJ (aí com botão de fechar). */}
+      {escolhendoPerfil && !isLoading && (
+        <EscolherPerfil
+          perfis={perfis}
+          podeFechar={perfilAtivo !== null}
+          onEscolher={(id) => { void trocarPerfil(id); }}
+          onCriado={aoCriarPerfil}
+          onFechar={() => setEscolhendoPerfil(false)}
+        />
+      )}
+
+      <TransactionModal isOpen={isModalOpen} perfilId={rec.lancar && perfilAtivoObj ? perfilAtivoObj.id : undefined} perfilNome={perfis.length > 1 && perfilAtivoObj ? rotuloPerfil(perfilAtivoObj) : undefined} empresa={modoPainel === 'empresa'} onClose={() => setIsModalOpen(false)} onSave={refreshTransactions} onImportarFatura={() => { setIsModalOpen(false); setIsAiModalOpen(true); }} />
+      <EditTransactionModal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} transaction={editingTransaction} onSave={refreshTransactions} empresa={!!editingTransaction && perfis.some(p => p.id === editingTransaction.perfil_id && p.tipo !== 'pf')} />
       <IncomeListModal isOpen={isIncomeModalOpen} onClose={() => setIsIncomeModalOpen(false)} incomes={receitasList} onEdit={handleEditTransaction} onDelete={handleDeleteTransaction} onTogglePaid={handleTogglePaid} formatMoney={formatMoney} />
       {pilarAtivo && (
         <PillarDetailModal
@@ -1794,7 +1956,14 @@ export default function Dashboard() {
           onEdit={handleEditTransaction}
         />
       )}
-      <AiUploadModal isOpen={isAiModalOpen} onClose={() => setIsAiModalOpen(false)} />
+      <DetalheLancamento
+        tx={detalheTx}
+        nomePerfil={detalheTx ? rotuloDoPerfilDe(detalheTx.perfil_id) : ''}
+        showValues={showValues}
+        onClose={() => setDetalheTx(null)}
+        onAbrirPerfil={() => { const id = detalheTx?.perfil_id || idPF; if (id) void trocarPerfil(id); }}
+      />
+      <AiUploadModal isOpen={isAiModalOpen && rec.lancar} perfilId={rec.lancar && perfilAtivoObj ? perfilAtivoObj.id : undefined} onClose={() => setIsAiModalOpen(false)} />
       <AdvisorModal
         isOpen={isPlannerOpen}
         onClose={() => setIsPlannerOpen(false)}
@@ -1890,7 +2059,7 @@ export default function Dashboard() {
         insights={insights}
       />
       <WelcomeModal
-        isOpen={pronto && insights.needsOnboarding && !!userId}
+        isOpen={pronto && rec.jornada && insights.needsOnboarding && !!userId}
         userId={userId}
         suggestedIncome={insights.referenceIncome}
         onComplete={refreshProfile}

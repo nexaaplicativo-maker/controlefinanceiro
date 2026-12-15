@@ -1,6 +1,21 @@
 # Status
 
 ## Em andamento
+- **Entrega 1B: perfis PF/MEI/PJ no painel (RF-020 a RF-026)**, branch
+  `feat/painel-perfis`, empilhada sobre `feat/entrega-1-multiusuario`
+  (16/12/2026). Tela de escolha com 2+ perfis, "Tudo junto", criar MEI/PJ pelo
+  painel (`POST /api/perfis`), painel de empresa (resultado do mês, sem
+  jornada nem "Quanto sobra"), categorias de empresa provisórias, lançamento
+  grava no perfil ativo, exportação com perfis. SQL
+  `supabase/2026-12-16-painel-perfis.sql` aplicado e conferido pelo Claude.
+  683 testes, `tsc` e lint limpos. Commitada, **sem push**. **Falta:** revisão
+  de código, conferência visual pelo dono no localhost, PR.
+- **Entrega 1: cadastro e lançamentos pelo WhatsApp, multiusuário (RF-001 a
+  RF-007)**, PR #11 (`feat/entrega-1-multiusuario`), CI verde. SQL
+  `supabase/2026-12-16-entrega1-multiusuario.sql` aplicado e conferido.
+  **Falta (deixado por último pelo dono):** valores da Meta, variáveis na
+  Vercel, SMTP próprio e templates de e-mail em português, teste ponta a ponta
+  e merge.
 - **Open Finance (Pluggy) + avisos no WhatsApp — uso pessoal do dono**, branch
   `feat/open-finance-whatsapp` (14/12/2026). Só leitura: nada movimenta
   dinheiro. Cada entrada/saída do banco vira lançamento (`source='openfinance'`,

@@ -25,6 +25,21 @@
 
 
 -- =============================================================================
+-- [DESTRUTIVO] Reverter 2026-12-16-painel-perfis.sql
+--   Perde: nomes dados aos perfis e a última escolha de perfil de cada conta.
+--   Volta criar_perfil para 2 argumentos (o bot continua funcionando).
+-- =============================================================================
+/*
+drop function if exists public.criar_perfil(uuid, text, text);
+-- recrie a criar_perfil(uuid, text) do bloco 5 de 2026-12-16-entrega1-multiusuario.sql
+alter table public.profiles drop constraint if exists profiles_perfil_ativo_formato;
+alter table public.profiles drop column if exists perfil_ativo;
+alter table public.perfis drop constraint if exists perfis_nome_tamanho;
+alter table public.perfis drop column if exists nome;
+*/
+
+
+-- =============================================================================
 -- [DESTRUTIVO] Reverter 2026-12-16-entrega1-multiusuario.sql
 --   Perde: perfis (PF/MEI/PJ) e a ligação lançamento->perfil, assinaturas/trial,
 --   estado de cadastro pelo WhatsApp e a fila de idempotência de mensagens.

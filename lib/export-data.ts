@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { hojeEmSaoPaulo } from './data';
 import { buscarTudo } from './consultas';
+import { montarCsvLancamentos } from './export-csv';
 
 /**
  * Exportação de dados — portabilidade da LGPD.
@@ -14,12 +15,20 @@ import { buscarTudo } from './consultas';
  *          usa quando quer conferir ou migrar.
  */
 
-/** Tabelas exportadas. `profiles` é filtrada por `id`, as demais por `user_id`. */
-const TABELAS = [
-  'transactions', 'wallets', 'categories', 'goals', 'budgets',
-  'debts', 'debt_payments', 'investments',
-  'couple_settings', 'couple_goals',
-] as const;
+/** Tabelas exportadas. `profiles` é filtrada por `id`, as demais por `user_id`.
+ *  `ordem` é a coluna de ordenação estável da paginação: `subscriptions` não
+ *  tem `id` (uma linha por usuário). Ficam de fora `whatsapp_signups` e
+ *  `whatsapp_inbound`: só o servidor lê, são apagadas em 48h e 7 dias, e o
+ *  telefone vinculado já sai em `perfil` (profiles.whatsapp_phone). */
+const TABELAS: readonly { tabela: string; ordem: string }[] = [
+  { tabela: 'perfis', ordem: 'id' },
+  { tabela: 'subscriptions', ordem: 'user_id' },
+  ...[
+    'transactions', 'wallets', 'categories', 'goals', 'budgets',
+    'debts', 'debt_payments', 'investments',
+    'couple_settings', 'couple_goals',
+  ].map((tabela) => ({ tabela, ordem: 'id' })),
+];
 
 export interface ExportResult {
   filename: string;
@@ -37,7 +46,7 @@ export async function exportAllDataAsJson(userId: string): Promise<ExportResult>
     .from('profiles').select('*').eq('id', userId).maybeSingle();
   dump.perfil = profile ?? null;
 
-  for (const tabela of TABELAS) {
+  for (const { tabela, ordem } of TABELAS) {
     /* Paginado, e não uma consulta só.
        O PostgREST corta em 1.000 linhas sem avisar. Numa exportação que o
        arquivo chama de "seus dados", entregar as mil primeiras transações
@@ -53,7 +62,7 @@ export async function exportAllDataAsJson(userId: string): Promise<ExportResult>
           .from(tabela)
           .select('*')
           .eq('user_id', userId)
-          .order('id', { ascending: true })
+          .order(ordem, { ascending: true })
           .range(de, ate),
     );
 
@@ -78,33 +87,22 @@ export async function exportTransactionsAsCsv(userId: string): Promise<ExportRes
      transações" pararia calada na milésima linha. O desempate por `id`
      deixa a ordem total, senão duas linhas da mesma data podem trocar de
      lugar entre páginas e uma se perder na emenda. */
-  const { linhas: data } = await buscarTudo<Record<string, any>>(
-    async (de, ate) =>
-      await supabase
-        .from('transactions')
-        .select('date, title, category, type, amount, is_paid, installment_info, id')
-        .eq('user_id', userId)
-        .order('date', { ascending: false })
-        .order('id', { ascending: false })
-        .range(de, ate),
-  );
-
-  const cabecalho = ['Data', 'Descrição', 'Categoria', 'Tipo', 'Valor', 'Pago', 'Parcela'];
-
-  const linhas = (data ?? []).map(t => [
-    t.date ?? '',
-    t.title ?? '',
-    t.category ?? '',
-    t.type === 'income' ? 'Receita' : 'Despesa',
-    // Vírgula decimal: o Excel em pt-BR não entende ponto.
-    String(t.amount ?? 0).replace('.', ','),
-    t.is_paid === false ? 'Não' : 'Sim',
-    t.installment_info ?? '',
+  const [{ linhas: data }, perfisRes] = await Promise.all([
+    buscarTudo<Record<string, any>>(
+      async (de, ate) =>
+        await supabase
+          .from('transactions')
+          .select('date, title, category, type, amount, is_paid, installment_info, perfil_id, id')
+          .eq('user_id', userId)
+          .order('date', { ascending: false })
+          .order('id', { ascending: false })
+          .range(de, ate),
+    ),
+    // Só para dar nome à coluna "Perfil"; se falhar, ela sai em branco.
+    supabase.from('perfis').select('id, tipo, nome').eq('user_id', userId),
   ]);
 
-  const csv = [cabecalho, ...linhas]
-    .map(linha => linha.map(escaparCsv).join(';'))
-    .join('\r\n');
+  const csv = montarCsvLancamentos(data ?? [], perfisRes.data ?? []);
 
   return {
     filename: `nexa-lancamentos-${hojeEmSaoPaulo()}.csv`,
@@ -112,12 +110,6 @@ export async function exportTransactionsAsCsv(userId: string): Promise<ExportRes
     content: '﻿' + csv,
     mime: 'text/csv;charset=utf-8',
   };
-}
-
-/** Campo com ; " ou quebra de linha precisa de aspas, e aspas internas dobram. */
-function escaparCsv(valor: string): string {
-  const v = String(valor ?? '');
-  return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
 /** Dispara o download no navegador. */

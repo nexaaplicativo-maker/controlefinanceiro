@@ -2,16 +2,17 @@ import { NextResponse } from 'next/server';
 import { requireUser } from '../../../../lib/api-auth';
 import { getSupabaseAdmin } from '../../../../lib/supabase-admin';
 import { sendWhatsApp } from '../../../../lib/whatsapp';
-import { hashToken } from '../../../../lib/whatsapp-bot';
+import { hashToken, appUrl } from '../../../../lib/whatsapp-bot';
 import { TERMS_VERSION } from '../../../../lib/termos';
-import { maskPhone } from '../../../../lib/whatsapp-cadastro';
+import { maskPhone, msgContaCriada } from '../../../../lib/whatsapp-cadastro';
 
 export const runtime = 'nodejs';
 
 /**
- * Liga o número de WhatsApp a uma conta que já existia (usuário atual do beta).
+ * Liga o número de WhatsApp à conta: a recém-convidada pelo cadastro no
+ * WhatsApp ou a que já existia (usuário atual do beta).
  *
- * Quem chega aqui clicou no link mágico enviado ao e-mail do convite: a sessão
+ * Quem chega aqui clicou no link (convite ou login) enviado ao e-mail do convite: a sessão
  * (JWT) prova a posse do e-mail, e o token da URL prova que o pedido saiu
  * daquele número. Os dois precisam bater — só o token não basta (alguém
  * logado em outra conta não pode "pegar" o número), e só a sessão também não
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
   const db = getSupabaseAdmin();
   const { data: pedido } = await db
     .from('whatsapp_signups')
-    .select('phone, invite_id, invite_email, link_expires_at, step')
+    .select('phone, invite_id, invite_email, link_expires_at, step, name')
     .eq('link_token_hash', hashToken(token))
     .maybeSingle();
 
@@ -66,9 +67,12 @@ export async function POST(req: Request) {
   }
 
   await db.from('whatsapp_signups').delete().eq('phone', pedido.phone);
+  // `name` só existe no cadastro novo; quem já tinha conta ganha outro texto.
   await sendWhatsApp(
     pedido.phone,
-    '✅ Pronto! Este número está ligado à sua conta do Nexa. Seus lançamentos antigos ficaram no perfil PF.\n\nExperimente: gastei 45 mercado',
+    pedido.name
+      ? msgContaCriada(String(pedido.name), appUrl())
+      : '✅ Pronto! Este número está ligado à sua conta do Nexa. Seus lançamentos antigos ficaram no perfil PF.\n\nExperimente: gastei 45 mercado',
   );
   return NextResponse.json({ ok: true });
 }

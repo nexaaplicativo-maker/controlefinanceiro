@@ -43,6 +43,8 @@ drop function if exists public.link_whatsapp_existing(uuid, text, uuid, text);
 drop function if exists public.complete_whatsapp_signup(uuid, text, uuid, text);
 drop function if exists public._whatsapp_ativar_conta(uuid, text, uuid, text);
 
+drop trigger if exists trg_profiles_apaga_dados_whatsapp on public.profiles;
+drop function if exists public.profiles_apaga_dados_whatsapp();
 drop table if exists public.whatsapp_signups;
 drop table if exists public.whatsapp_inbound;
 drop table if exists public.subscriptions;

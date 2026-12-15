@@ -12,6 +12,7 @@ import {
   MSG_BETA_FECHADO,
   MSG_CODIGO_INVALIDO,
   MSG_PEDIR_CODIGO,
+  msgContaCriada,
   type EstadoCadastro,
 } from './whatsapp-cadastro';
 
@@ -34,7 +35,7 @@ describe('fluxo do cadastro (RF-004)', () => {
     expect(p.efeito.tipo).toBe('nenhum');
   });
 
-  it('fluxo completo: aceito → código → nome → criar conta', () => {
+  it('fluxo completo: aceito → código → nome → link no e-mail', () => {
     let p = proximoPasso(null, 'oi', t0, URL);
     p = proximoPasso(p.estado, 'Aceito!', depois(1), URL);
     expect(p.estado.step).toBe('codigo');
@@ -49,9 +50,14 @@ describe('fluxo do cadastro (RF-004)', () => {
     expect(p.resposta).toContain('fu***@gmail.com');
 
     p = proximoPasso(p.estado, 'Ana Souza', depois(4), URL);
-    expect(p.efeito.tipo).toBe('criar_conta');
-    expect(p.estado.name).toBe('Ana Souza');
-    expect(p.resposta).toContain('Pronto, Ana!');
+    // Ter o código não basta: o número só é ligado depois do clique no e-mail.
+    expect(p.efeito.tipo).toBe('enviar_convite');
+    expect(p.estado).toMatchObject({ step: 'aguardando_link', name: 'Ana Souza' });
+    expect(p.resposta).toContain('fu***@gmail.com');
+  });
+
+  it('mensagem final só cita o primeiro nome', () => {
+    expect(msgContaCriada('Ana Souza', URL)).toContain('Pronto, Ana!');
   });
 
   it('sem aceite não avança', () => {

@@ -309,6 +309,30 @@ begin
   end if;
 end $$;
 create index if not exists whatsapp_signups_invite_idx on public.whatsapp_signups (invite_id);
+-- Retenção (LGPD), feita pelo bot a cada mensagem: cadastros parados há mais
+-- de 48h e ids de mensagem com mais de 7 dias são apagados. Os índices deixam
+-- esses deletes baratos.
+create index if not exists whatsapp_signups_updated_at_idx on public.whatsapp_signups (updated_at);
+
+-- Excluir a conta apaga também o que o bot guardou sobre aquele número
+-- (cadastro em andamento, pedido de criar perfil com o texto do lançamento).
+create or replace function public.profiles_apaga_dados_whatsapp()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if old.whatsapp_phone is not null then
+    delete from public.whatsapp_signups where phone = old.whatsapp_phone;
+  end if;
+  return old;
+end $$;
+
+drop trigger if exists trg_profiles_apaga_dados_whatsapp on public.profiles;
+create trigger trg_profiles_apaga_dados_whatsapp
+  before delete on public.profiles
+  for each row execute function public.profiles_apaga_dados_whatsapp();
 
 -- RLS ligada e NENHUMA policy: anon/authenticated não leem nem escrevem.
 alter table public.whatsapp_inbound enable row level security;

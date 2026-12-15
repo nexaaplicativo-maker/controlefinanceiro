@@ -92,6 +92,10 @@ export async function handleMensagem(msg: MensagemRecebida): Promise<void> {
     throw new Error(`whatsapp_inbound: ${dup.code}`);
   }
 
+  // Retenção (LGPD): cadastros abandonados somem em 48h; ids de mensagem em 7 dias.
+  // Roda aqui, a cada mensagem, para não depender de agendador; são deletes por índice.
+  await limparDadosAntigos(db);
+
   try {
     await processar(db, msg);
   } catch (err) {
@@ -100,6 +104,16 @@ export async function handleMensagem(msg: MensagemRecebida): Promise<void> {
     await db.from('whatsapp_inbound').delete().eq('message_id', msg.messageId);
     throw err;
   }
+}
+
+export const RETENCAO_CADASTRO_MS = 48 * 60 * 60 * 1000;
+export const RETENCAO_INBOUND_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function limparDadosAntigos(db: SupabaseClient) {
+  const agora = Date.now();
+  const r1 = await db.from('whatsapp_signups').delete().lt('updated_at', new Date(agora - RETENCAO_CADASTRO_MS).toISOString());
+  const r2 = await db.from('whatsapp_inbound').delete().lt('received_at', new Date(agora - RETENCAO_INBOUND_MS).toISOString());
+  if (r1.error || r2.error) console.error('limpeza de retenção falhou:', r1.error?.code, r2.error?.code);
 }
 
 async function processar(db: SupabaseClient, msg: MensagemRecebida): Promise<void> {
@@ -248,32 +262,7 @@ async function mensagemDeCadastro(db: SupabaseClient, msg: MensagemRecebida, row
     const resultado = await consultarConvite(db, passo.efeito.codigo);
     passo = aplicarConvite(passo.estado, resultado, agora);
     if (resultado.tipo === 'conta_existente') {
-      // No máximo 1 e-mail a cada 10 min por número: o link vale 1h, então
-      // "expira daqui a mais de 50 min" = foi enviado há menos de 10.
-      // Vale também por convite: vários números com o mesmo código não
-      // disparam uma rajada de e-mails para a mesma pessoa.
-      const limite = new Date(agora.getTime() + LINK_VALIDADE_MS - REENVIO_MIN_MS).toISOString();
-      const { count: recentesDoConvite } = await db
-        .from('whatsapp_signups')
-        .select('phone', { count: 'exact', head: true })
-        .eq('invite_id', resultado.inviteId)
-        .gt('link_expires_at', limite);
-      const ultimoLink = row?.link_expires_at ? Date.parse(row.link_expires_at) : 0;
-      if (ultimoLink - agora.getTime() > LINK_VALIDADE_MS - REENVIO_MIN_MS || (recentesDoConvite ?? 0) > 0) {
-        await sendWhatsApp(msg.from, MSG_LINK_RECENTE);
-        return;
-      }
-      const token = randomBytes(32).toString('base64url');
-      await salvarEstado(db, msg.from, passo.estado, {
-        link_token_hash: hashToken(token),
-        link_expires_at: new Date(agora.getTime() + LINK_VALIDADE_MS).toISOString(),
-      });
-      const { error } = await db.auth.signInWithOtp({
-        email: resultado.email,
-        options: { shouldCreateUser: false, emailRedirectTo: `${url}/vincular-whatsapp?t=${token}` },
-      });
-      await sendWhatsApp(msg.from, error ? MSG_ERRO : passo.resposta);
-      if (error) console.error('link mágico falhou:', error.status);
+      await enviarLink(db, msg.from, row, passo.estado, passo.resposta, agora, url, false);
       return;
     }
     await salvarEstado(db, msg.from, passo.estado);
@@ -281,14 +270,8 @@ async function mensagemDeCadastro(db: SupabaseClient, msg: MensagemRecebida, row
     return;
   }
 
-  if (passo.efeito.tipo === 'criar_conta') {
-    const ok = await criarConta(db, msg.from, passo.estado);
-    if (ok) {
-      await db.from('whatsapp_signups').delete().eq('phone', msg.from);
-      await sendWhatsApp(msg.from, passo.resposta);
-    } else {
-      await sendWhatsApp(msg.from, MSG_ERRO);
-    }
+  if (passo.efeito.tipo === 'enviar_convite') {
+    await enviarLink(db, msg.from, row, passo.estado, passo.resposta, agora, url, true);
     return;
   }
 
@@ -332,37 +315,64 @@ async function consultarConvite(db: SupabaseClient, codigo: string): Promise<Res
   return { tipo: 'livre', inviteId: convite.id, email };
 }
 
-/** Cria a conta e ativa tudo numa RPC. Se a RPC falhar, apaga a conta: nada fica pela metade. */
-async function criarConta(db: SupabaseClient, phone: string, e: EstadoCadastro): Promise<boolean> {
-  if (!e.inviteId || !e.inviteEmail || !e.name) return false;
-  const { data, error } = await db.auth.admin.createUser({
-    email: e.inviteEmail,
-    email_confirm: true,
-    user_metadata: { full_name: e.name },
-  });
-  if (error || !data.user) {
-    console.error('createUser falhou:', error?.status);
-    return false;
+/**
+ * Manda o link que liga o número à conta. O número só é ligado depois do
+ * clique e da confirmação em /vincular-whatsapp: quem tem só o código não
+ * consegue ligar o próprio número à conta do e-mail convidado.
+ *
+ * Conta nova: `inviteUserByEmail` cria a conta (ainda sem número) e manda o
+ * convite. Conta que já existe: link mágico de login.
+ * No máximo 1 e-mail a cada 10 min por número e por convite.
+ */
+async function enviarLink(
+  db: SupabaseClient,
+  phone: string,
+  row: SignupRow | null,
+  estado: EstadoCadastro,
+  resposta: string,
+  agora: Date,
+  url: string,
+  contaNova: boolean,
+) {
+  if (!estado.inviteId || !estado.inviteEmail) {
+    await sendWhatsApp(phone, MSG_ERRO);
+    return;
   }
-  const { error: rpcError } = await db.rpc('complete_whatsapp_signup', {
-    p_user_id: data.user.id,
-    p_phone: phone,
-    p_invite_id: e.inviteId,
-    p_terms_version: TERMS_VERSION,
-  });
-  if (rpcError) {
-    console.error('complete_whatsapp_signup falhou:', rpcError.message);
-    // profiles → auth.users não tem cascade: apaga antes, senão o deleteUser falha.
-    // perfis e subscriptions caem em cascata junto com a conta.
-    await db.from('profiles').delete().eq('id', data.user.id);
-    // Uma conta órfã travaria o e-mail do convite para sempre (createUser
-    // recusa e-mail repetido): tenta duas vezes antes de desistir.
-    for (let tentativa = 0; tentativa < 2; tentativa++) {
-      const { error: delError } = await db.auth.admin.deleteUser(data.user.id);
-      if (!delError) break;
-      if (tentativa === 1) console.error('rollback do cadastro falhou, conta órfã:', data.user.id);
-    }
-    return false;
+  // O link vale 1h: "expira daqui a mais de 50 min" = enviado há menos de 10.
+  const limite = new Date(agora.getTime() + LINK_VALIDADE_MS - REENVIO_MIN_MS).toISOString();
+  const { count: recentesDoConvite } = await db
+    .from('whatsapp_signups')
+    .select('phone', { count: 'exact', head: true })
+    .eq('invite_id', estado.inviteId)
+    .gt('link_expires_at', limite);
+  const ultimoLink = row?.link_expires_at ? Date.parse(row.link_expires_at) : 0;
+  if (ultimoLink - agora.getTime() > LINK_VALIDADE_MS - REENVIO_MIN_MS || (recentesDoConvite ?? 0) > 0) {
+    await sendWhatsApp(phone, MSG_LINK_RECENTE);
+    return;
   }
-  return true;
+
+  const token = randomBytes(32).toString('base64url');
+  await salvarEstado(db, phone, estado, {
+    link_token_hash: hashToken(token),
+    link_expires_at: new Date(agora.getTime() + LINK_VALIDADE_MS).toISOString(),
+  });
+  const redirectTo = `${url}/vincular-whatsapp?t=${token}`;
+
+  let error: { status?: number; message?: string } | null = null;
+  if (contaNova) {
+    ({ error } = await db.auth.admin.inviteUserByEmail(estado.inviteEmail, {
+      data: { full_name: estado.name },
+      redirectTo,
+    }));
+  }
+  // Conta existente, ou o convite achou o e-mail já cadastrado (corrida ou
+  // convite anterior não clicado): manda link mágico de login.
+  if (!contaNova || (error && /already|registered|exists/i.test(error.message || ''))) {
+    ({ error } = await db.auth.signInWithOtp({
+      email: estado.inviteEmail,
+      options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+    }));
+  }
+  if (error) console.error('envio do link falhou:', error.status);
+  await sendWhatsApp(phone, error ? MSG_ERRO : resposta);
 }

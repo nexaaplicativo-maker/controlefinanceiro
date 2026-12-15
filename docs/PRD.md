@@ -1,5 +1,5 @@
 # PRD — Nexa (assistente financeiro no WhatsApp para MEI, PJ e PF)
-Versão: 1.1 | Atualizado em: 2026-12-15 | Status: Aprovado para a Entrega 1 (demais entregas com [PENDENTE])
+Versão: 1.2 | Atualizado em: 2026-12-15 | Status: Aprovado para a Entrega 1 (demais entregas com [PENDENTE])
 
 > Este PRD é a fonte da verdade de ESCOPO. A fonte da verdade TÉCNICA continua sendo
 > `CONTEXTO-IA.md` (schema, segurança, comandos). Em conflito sobre "o que fazer", vale este PRD;
@@ -84,7 +84,8 @@ Alteração de status nesta fase é só manual (admin/service role); cliente nã
 **RF-004 Cadastro pelo WhatsApp (Must)** — Número desconhecido que manda mensagem entra no fluxo
 de cadastro: boas-vindas, link dos Termos/Privacidade com aceite explícito ("sim"/"aceito"),
 **código de convite do beta** (`beta_invites.code`; sem convite válido não há cadastro) e nome; o
- e-mail é o do convite. Ao concluir: cria usuário no Supabase Auth com esse e-mail,
+ e-mail é o do convite. O bot manda um link para esse e-mail; **só depois do clique e da confirmação do
+ número na tela** a conta é ativada (Supabase Auth com esse e-mail),
 `profiles` com `whatsapp_phone` (só dígitos, com 55+DDD), aceite de termos com data/versão, perfil
 PF padrão e registro de plano (RF-003). Responde com 3 exemplos de uso.
 - Dado um número sem cadastro, quando mandar "oi", então recebe boas-vindas e o pedido de aceite, e nenhum lançamento é criado.
@@ -318,4 +319,5 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 | Versão | Data | Mudança |
 |---|---|---|
 | 1.0 | 2026-12-14 | Criação. Nova direção: assistente no WhatsApp com perfis PF/MEI/PJ e alertas de 2027. RF-001 a RF-019. |
+| 1.2 | 2026-12-15 | Auditoria de segurança: cadastro novo também exige o link no e-mail (ter o código não basta). Retenção LGPD: cadastros abandonados apagados em 48h, ids de mensagem em 7 dias, dados do número apagados com a conta. |
 | 1.1 | 2026-12-15 | Dono decidiu perguntas 1, 3 e 7: link mágico por e-mail, beta vira PF, cadastro só com convite. Aprovado para a Entrega 1. |

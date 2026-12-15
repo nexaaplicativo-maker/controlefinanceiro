@@ -5,8 +5,10 @@
  * Aqui só se decide o próximo passo e o texto da resposta, para testar o fluxo
  * inteiro sem banco (o banco de desenvolvimento é o de produção).
  *
- * Ordem: termos → código de convite → nome → conta criada. Nada é criado antes
- * do último passo; o beta é fechado, então sem convite válido não há conta.
+ * Ordem: termos → código de convite → nome → link no e-mail do convite.
+ * O número só é ligado depois do clique no link e da confirmação na tela
+ * (`/vincular-whatsapp`): ter o código não basta, é preciso provar a posse do
+ * e-mail convidado. O beta é fechado: sem convite válido não há conta.
  */
 
 export type PassoCadastro = 'termos' | 'codigo' | 'nome' | 'aguardando_link';
@@ -26,8 +28,8 @@ export type Efeito =
   | { tipo: 'nenhum' }
   /** Consultar `beta_invites` pelo código e chamar `aplicarConvite`. */
   | { tipo: 'validar_codigo'; codigo: string }
-  /** Criar a conta no Auth e chamar a RPC `complete_whatsapp_signup`. */
-  | { tipo: 'criar_conta' };
+  /** Convidar o e-mail (conta nova) e mandar o link que liga o número. */
+  | { tipo: 'enviar_convite' };
 
 export interface Passo {
   estado: EstadoCadastro;
@@ -127,12 +129,20 @@ export function msgPedirNome(email: string): string {
   return `Convite encontrado para ${maskEmail(email)} ✅\nComo você quer ser chamado?`;
 }
 
+/** Enviada depois do clique no link (rota /api/whatsapp/vincular), não no cadastro. */
 export function msgContaCriada(nome: string, appUrl: string): string {
   const primeiro = nome.split(' ')[0];
   return (
-    `Pronto, ${primeiro}! Sua conta foi criada com o perfil PF 🎉\n\n` +
+    `Pronto, ${primeiro}! Sua conta está ativa com o perfil PF 🎉\n\n` +
     'Experimente:\n• gastei 45 mercado\n• pj recebi 800 cliente\n• mei paguei 200 fornecedor\n\n' +
     `Para ver tudo no painel, entre em ${appUrl.replace(/\/+$/, '')}/login com o seu e-mail.`
+  );
+}
+
+export function msgConfirmeEmail(email: string): string {
+  return (
+    `Falta só confirmar que o e-mail é seu: mandei um link para ${maskEmail(email)}.\n` +
+    'Abra o e-mail, clique no link e confirme este número. O link vale 1 hora.'
   );
 }
 
@@ -192,9 +202,9 @@ export function proximoPasso(estado: EstadoCadastro | null, texto: string, agora
       const nome = nomeValido(texto);
       if (!nome) return { estado, resposta: MSG_NOME_INVALIDO, efeito: { tipo: 'nenhum' } };
       return {
-        estado: tocar(estado, agora, { name: nome }),
-        resposta: msgContaCriada(nome, appUrl),
-        efeito: { tipo: 'criar_conta' },
+        estado: tocar(estado, agora, { step: 'aguardando_link', name: nome }),
+        resposta: msgConfirmeEmail(estado.inviteEmail || ''),
+        efeito: { tipo: 'enviar_convite' },
       };
     }
   }

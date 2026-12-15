@@ -13,6 +13,7 @@ import { AI_ENABLED } from "../lib/features";
 import { hojeEmSaoPaulo, somarMeses } from "../lib/data";
 import { ACCEPT_COMPROVANTE, validarComprovante } from "../lib/comprovante";
 import { novoId } from "../lib/ids";
+import { categoriaPadrao, opcoesDeCategoria, rotuloCategoria } from "../lib/categorias-empresa";
 
 /** Ponte entre o `File` do navegador e a regra pura de `lib/comprovante`.
  *  O nome do arquivo entra só como dado de decisão (foto de iPhone sem MIME);
@@ -21,8 +22,10 @@ function validarArquivoDeComprovante(file: File) {
   return validarComprovante({ nome: file.name, tipo: file.type, bytes: file.size });
 }
 
-/** `perfilId`: perfil ativo no painel (RF-025). Sem ele, o banco grava no perfil padrão. */
-export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, perfilId }: { isOpen: boolean, onClose: () => void, onSave?: () => void, onImportarFatura?: () => void, perfilId?: string }) {
+/** `perfilId`: perfil ativo no painel (RF-025). Sem ele, o banco grava no perfil padrão.
+ *  `empresa`: perfil ativo é MEI ou PJ — o formulário usa as categorias de empresa
+ *  (RF-026) e esconde o que só faz sentido no Pessoal ("onde foi o gasto", dividir com parceiro). */
+export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, perfilId, empresa = false }: { isOpen: boolean, onClose: () => void, onSave?: () => void, onImportarFatura?: () => void, perfilId?: string, empresa?: boolean }) {
   const a11yRef = useModalA11y(isOpen, onClose);
   const [type, setType] = useState<'expense' | 'income'>('expense');
   
@@ -79,13 +82,19 @@ export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, pe
       // continua no estado enquanto o input aparece vazio, e seria anexado ao
       // próximo lançamento salvo, consumindo cota do bucket sem o usuário pedir.
       setReceiptFile(null);
+      // O modal sobrevive à troca de perfil; sem isto, abrir no MEI depois de
+      // usar o Pessoal começaria com "Variáveis" marcada fora da lista. Abre
+      // sempre em Despesa, o caso mais comum, com o padrão do perfil.
+      setType('expense');
+      setCategory(categoriaPadrao('expense', empresa));
+      if (empresa) { setIsSplit(false); setSubcategoria(""); }
       fetchData();
     }
-  }, [isOpen]);
+  }, [isOpen, empresa]);
 
   const handleTypeChange = (newType: 'expense' | 'income') => {
     setType(newType);
-    setCategory(newType === 'expense' ? 'Variáveis' : 'Salário');
+    setCategory(categoriaPadrao(newType, empresa));
     if (newType === 'income') {
       setIsInstallment(false);
       setIsSplit(false);
@@ -198,7 +207,7 @@ export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, pe
           category: category,
           // Receita não tem "onde foi gasto". Despesa sem escolha explícita
           // cai no palpite local pela descrição, que é de graça.
-          subcategoria: type === 'expense'
+          subcategoria: type === 'expense' && !empresa
             ? (subcategoria || subcategoriaSugerida(finalTitle))
             : null,
           date: dataDaParcela,
@@ -295,30 +304,11 @@ export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, pe
                   <label className="block text-sm font-medium text-ink-2 mb-1.5">Categoria</label>
                   <div className="relative">
                     <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-field py-3 pl-4 pr-10 text-ink focus:outline-none focus:border-brand transition-colors appearance-none cursor-pointer">
-                      {type === 'expense' ? (
-                      <>
-                        <option value="Variáveis">Variáveis</option>
-                        <option value="Contas Fixas">Contas Fixas</option>
-                        <option value="Cartões">Cartões de Crédito</option>
-                        {/* Aporte é saída de conta, não receita: o dinheiro deixa
-                            o saldo e vira patrimônio. O painel já desconta esta
-                            categoria da Capacidade de Poupança e a tela de edição
-                            já a oferecia — só o formulário de criar não tinha,
-                            então dava para EDITAR um lançamento para aporte, mas
-                            não para criar um. O aviso logo abaixo até oferece
-                            "Mudar para Despesa", levando a um estado que este
-                            campo não alcançava. */}
-                        <option value="Investimentos">Investimentos</option>
-                        {customCategories.filter(c => c.type === 'expense').map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
-                      </>
-                    ) : (
-                      <>
-                        <option value="Salário">Salário</option>
-                        <option value="Investimentos">Investimentos</option>
-                        <option value="Outros">Outros</option>
-                        {customCategories.filter(c => c.type === 'income').map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
-                      </>
-                    )}
+                      {/* Aporte (Investimentos) é saída de conta, não receita: o
+                          dinheiro deixa o saldo e vira patrimônio — por isso está
+                          nas duas listas do Pessoal. Na empresa, só as categorias
+                          de empresa (RF-026); as customizadas são do Pessoal. */}
+                      {opcoesDeCategoria(type, empresa, customCategories).map(c => <option key={c} value={c}>{rotuloCategoria(c)}</option>)}
                     </select>
                     <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-3 pointer-events-none" />
                   </div>
@@ -359,7 +349,7 @@ export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, pe
                 )}
               </div>
 
-              {type === 'expense' && (
+              {type === 'expense' && !empresa && (
                 <div>
                   <label className="block text-sm font-medium text-ink-2 mb-1.5">
                     Onde foi o gasto <span className="text-ink-3 font-normal">(opcional)</span>
@@ -439,6 +429,7 @@ export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, pe
                     </motion.div>
                   )}
 
+                  {!empresa && (<>
                   <div className="h-px bg-white/10 w-full"></div>
 
                   <label className="flex items-center gap-3 cursor-pointer">
@@ -448,6 +439,7 @@ export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, pe
                       <span className="text-ink-3 text-xs">A despesa será cortada pela metade (50/50).</span>
                     </div>
                   </label>
+                  </>)}
 
                   <div className="h-px bg-white/10 w-full"></div>
 

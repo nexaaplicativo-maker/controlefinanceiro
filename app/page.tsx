@@ -1911,8 +1911,8 @@ export default function Dashboard() {
         />
       )}
 
-      <TransactionModal isOpen={isModalOpen} perfilId={rec.lancar && perfilAtivoObj ? perfilAtivoObj.id : undefined} onClose={() => setIsModalOpen(false)} onSave={refreshTransactions} onImportarFatura={() => { setIsModalOpen(false); setIsAiModalOpen(true); }} />
-      <EditTransactionModal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} transaction={editingTransaction} onSave={refreshTransactions} />
+      <TransactionModal isOpen={isModalOpen} perfilId={rec.lancar && perfilAtivoObj ? perfilAtivoObj.id : undefined} empresa={modoPainel === 'empresa'} onClose={() => setIsModalOpen(false)} onSave={refreshTransactions} onImportarFatura={() => { setIsModalOpen(false); setIsAiModalOpen(true); }} />
+      <EditTransactionModal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} transaction={editingTransaction} onSave={refreshTransactions} empresa={!!editingTransaction && perfis.some(p => p.id === editingTransaction.perfil_id && p.tipo !== 'pf')} />
       <IncomeListModal isOpen={isIncomeModalOpen} onClose={() => setIsIncomeModalOpen(false)} incomes={receitasList} onEdit={handleEditTransaction} onDelete={handleDeleteTransaction} onTogglePaid={handleTogglePaid} formatMoney={formatMoney} />
       {pilarAtivo && (
         <PillarDetailModal

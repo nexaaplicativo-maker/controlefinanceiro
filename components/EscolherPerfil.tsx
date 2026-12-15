@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronRight, Loader2, Plus, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { toast } from "./Toast";
+import { useModalA11y } from "../hooks/use-modal-a11y";
 import { IconePerfil } from "./SeletorPerfil";
 import { ordenarPerfis, rotuloPerfil, rotuloTipo, tiposQueFaltam, TODOS, type PerfilPainel } from "../lib/perfil-ativo";
 import type { TipoPerfil } from "../lib/whatsapp-lancamento";
@@ -31,6 +32,12 @@ export function EscolherPerfil({
   const [criando, setCriando] = useState<TipoPerfil | null>(null);
   const [nome, setNome] = useState("");
   const [salvando, setSalvando] = useState(false);
+  // Fechar no meio do "Criar perfil" deixaria a resposta trocar o perfil
+  // depois, sem a pessoa esperar: enquanto salva, não fecha.
+  const fechar = () => { if (podeFechar && !salvando) onFechar(); };
+  // Esc e foco preso só quando dá para fechar: na escolha obrigatória do
+  // login não há para onde voltar.
+  const a11yRef = useModalA11y(podeFechar, fechar);
 
   async function criar(e: React.FormEvent) {
     e.preventDefault();
@@ -45,7 +52,12 @@ export function EscolherPerfil({
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.perfil) throw new Error(body.error || "Não consegui criar o perfil agora.");
-      toast(`${rotuloPerfil(body.perfil)} criado.`, "success");
+      toast(
+        body.jaExistia
+          ? `Você já tem o perfil ${rotuloPerfil(body.perfil)}. Abrindo ele.`
+          : `${rotuloPerfil(body.perfil)} criado.`,
+        body.jaExistia ? "info" : "success",
+      );
       setCriando(null);
       setNome("");
       onCriado(body.perfil as PerfilPainel);
@@ -60,7 +72,7 @@ export function EscolherPerfil({
   const temVarios = perfis.length >= 2;
 
   return (
-    <div className="fixed inset-0 z-[60] overflow-y-auto bg-canvas" role="dialog" aria-modal="true" aria-labelledby="titulo-escolher-perfil">
+    <div ref={a11yRef} className="fixed inset-0 z-[60] overflow-y-auto bg-canvas" role="dialog" aria-modal="true" aria-labelledby="titulo-escolher-perfil">
       <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center px-6 py-10">
         <div className="mb-8 flex items-start justify-between gap-4">
           <div>
@@ -76,7 +88,8 @@ export function EscolherPerfil({
           {podeFechar && (
             <button
               type="button"
-              onClick={onFechar}
+              onClick={fechar}
+              disabled={salvando}
               aria-label="Fechar"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/5 text-ink-2 hover:text-ink cursor-pointer"
             >

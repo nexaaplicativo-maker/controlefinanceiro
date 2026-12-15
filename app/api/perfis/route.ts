@@ -28,6 +28,17 @@ export async function POST(req: Request) {
   }
 
   const db = getSupabaseAdmin();
+
+  // Um perfil de cada tipo: se já existe, a RPC devolveria o mesmo id e o
+  // nome digitado sumiria calado. Avisar é melhor que fingir que criou.
+  const { data: existente } = await db
+    .from('perfis')
+    .select('id, tipo, is_padrao, nome')
+    .eq('user_id', auth.user.id)
+    .eq('tipo', body.tipo)
+    .maybeSingle();
+  if (existente) return NextResponse.json({ perfil: existente, jaExistia: true });
+
   const { data: perfilId, error } = await db.rpc('criar_perfil', {
     p_user_id: auth.user.id,
     p_tipo: body.tipo,
@@ -43,6 +54,11 @@ export async function POST(req: Request) {
     .select('id, tipo, is_padrao, nome')
     .eq('id', perfilId as string)
     .eq('user_id', auth.user.id)
-    .single();
-  return NextResponse.json({ perfil });
+    .maybeSingle();
+  // O perfil já foi criado; uma falha só nesta leitura não pode virar erro
+  // na tela (a pessoa tentaria de novo e cairia no "já existe").
+  return NextResponse.json({
+    perfil: perfil ?? { id: perfilId, tipo: body.tipo, is_padrao: false, nome },
+    jaExistia: false,
+  });
 }

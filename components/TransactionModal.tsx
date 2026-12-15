@@ -24,8 +24,9 @@ function validarArquivoDeComprovante(file: File) {
 
 /** `perfilId`: perfil ativo no painel (RF-025). Sem ele, o banco grava no perfil padrão.
  *  `empresa`: perfil ativo é MEI ou PJ — o formulário usa as categorias de empresa
- *  (RF-026) e esconde o que só faz sentido no Pessoal ("onde foi o gasto", dividir com parceiro). */
-export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, perfilId, empresa = false }: { isOpen: boolean, onClose: () => void, onSave?: () => void, onImportarFatura?: () => void, perfilId?: string, empresa?: boolean }) {
+ *  (RF-026) e esconde o que só faz sentido no Pessoal ("onde foi o gasto", dividir com parceiro).
+ *  `perfilNome`: mostrado como "Lançando em: MEI" (RF-025); só vem com 2+ perfis. */
+export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, perfilId, perfilNome, empresa = false }: { isOpen: boolean, onClose: () => void, onSave?: () => void, onImportarFatura?: () => void, perfilId?: string, perfilNome?: string, empresa?: boolean }) {
   const a11yRef = useModalA11y(isOpen, onClose);
   const [type, setType] = useState<'expense' | 'income'>('expense');
   
@@ -258,7 +259,10 @@ export function TransactionModal({ isOpen, onClose, onSave, onImportarFatura, pe
 
           <motion.div ref={a11yRef} role="dialog" aria-modal="true" initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-lg sheet-panel rounded-t-card sm:rounded-card sheet-grab pb-safe sm:pb-0 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden max-h-[90vh] flex flex-col">
             <div className="flex justify-between items-center mb-6 shrink-0">
-              <h2 className="text-xl font-bold text-ink">Novo Lançamento</h2>
+              <div>
+                <h2 className="text-xl font-bold text-ink">Novo Lançamento</h2>
+                {perfilNome && <p className="mt-0.5 text-xs text-ink-2">Lançando em: <strong className="font-semibold text-ink">{perfilNome}</strong></p>}
+              </div>
               <button onClick={onClose} aria-label="Fechar" className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-ink-2 hover:text-ink">
                 <X className="w-5 h-5" />
               </button>

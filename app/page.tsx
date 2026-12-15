@@ -84,6 +84,7 @@ import type { StepId } from "../lib/onboarding";
 import { EscolherPerfil } from "../components/EscolherPerfil";
 import { SeletorPerfil } from "../components/SeletorPerfil";
 import { ResumoPerfil } from "../components/ResumoPerfil";
+import { DetalheLancamento } from "../components/DetalheLancamento";
 import {
   resolverPerfilAtivo,
   filtrarPorPerfil,
@@ -91,6 +92,7 @@ import {
   recursosDoModo,
   modalPermitido,
   perfilPF,
+  rotuloPerfil,
   tiposQueFaltam,
   type PerfilPainel,
   type ModoPainel,
@@ -212,6 +214,8 @@ export default function Dashboard() {
   const [isBudgetOpen, setIsBudgetOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<any>(null);
+  /** "Tudo junto" (RF-022): lançamento aberto só para consulta. */
+  const [detalheTx, setDetalheTx] = useState<any>(null);
 
   // Modo do painel lido pelo ouvinte abaixo, que é registrado uma vez só.
   const modoRef = useRef<ModoPainel>('pessoal');
@@ -311,6 +315,13 @@ export default function Dashboard() {
   const modoPainel: ModoPainel = modoDoPerfil(perfilAtivo, perfis);
   const rec = recursosDoModo(modoPainel);
   const perfilAtivoObj = perfis.find(p => p.id === perfilAtivo);
+  /** Etiqueta do perfil de um lançamento; sem `perfil_id` (legado) é o PF. */
+  const rotuloDoPerfilDe = (perfilId?: string | null) => {
+    const p = perfis.find(x => x.id === (perfilId || idPF));
+    return p ? rotuloPerfil(p) : 'Pessoal';
+  };
+  const trocaSeq = useRef(0);
+  const filaTroca = useRef<Promise<void>>(Promise.resolve());
 
   /** Lançamentos do perfil ativo: TUDO o que a tela mostra e soma sai daqui.
    *  "Tudo junto" não filtra; o Pessoal vê só o PF (a Jornada e o perfil de
@@ -333,11 +344,21 @@ export default function Dashboard() {
   const trocarPerfil = async (id: string) => {
     setPerfilAtivo(id);
     setEscolhendoPerfil(false);
+    setDetalheTx(null);
+    // Seleção em lote não existe em "Tudo junto" e não deve atravessar perfis.
+    sairDaSelecao();
     window.scrollTo({ top: 0 });
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return;
-    const { error } = await supabase.from('profiles').update({ perfil_ativo: id }).eq('id', session.user.id);
-    if (error) console.warn('[perfil] escolha não salva:', error.message);
+    // Trocas rápidas disparam vários updates sem ordem garantida de chegada.
+    // Encadeados numa fila, o último clicado é sempre o último gravado.
+    const vez = ++trocaSeq.current;
+    filaTroca.current = filaTroca.current.then(async () => {
+      if (vez !== trocaSeq.current) return; // já há uma troca mais nova na fila
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const { error } = await supabase.from('profiles').update({ perfil_ativo: id }).eq('id', session.user.id);
+      if (error) console.warn('[perfil] escolha não salva:', error.message);
+    });
+    await filaTroca.current;
   };
 
   const aoCriarPerfil = (novo: PerfilPainel) => {
@@ -718,11 +739,15 @@ export default function Dashboard() {
   }
 
   function handleEditTransaction(tx: any) {
+    // "Tudo junto" é só consulta (RF-022): toda porta de edição (lista,
+    // receitas, detalhe dos pilares) cai no detalhe com "Abrir no perfil".
+    if (modoPainel === 'todos') { setDetalheTx(tx); return; }
     setEditingTransaction(tx);
     setIsEditModalOpen(true);
   }
 
   async function handleDeleteTransaction(id: string) {
+    if (modoPainel === 'todos') { toast("Para excluir, abra o perfil do lançamento.", "warning"); return; }
     const tx = allTransactions.find(t => t.id === id);
     if (!tx) return;
 
@@ -877,6 +902,7 @@ export default function Dashboard() {
    * o atrito que esta mudança existe para tirar.
    */
   async function handleTogglePaid(id: string, currentStatus: boolean) {
+    if (modoPainel === 'todos') { toast("Para marcar como pago, abra o perfil do lançamento.", "warning"); return; }
     const newStatus = !currentStatus;
     const tx = allTransactions.find(t => t.id === id);
 
@@ -1706,7 +1732,7 @@ export default function Dashboard() {
               contêiner vazio ainda gastaria um `gap-8` do flex. `md:scroll-mt-24`
               desconta a barra superior (h-20) que é `sticky` no desktop. */}
           <div ref={ondeFoiRef} id="onde-foi-o-dinheiro" className="scroll-mt-4 empty:hidden md:scroll-mt-24">
-            {pronto && <ResumoOndeFoi transactions={currentMonthTransactions} showValues={showValues} onImportar={() => setIsAiModalOpen(true)} onSelecionar={abrirGrupo} filtroAtivo={subcategoriaFiltro} />}
+            {pronto && <ResumoOndeFoi transactions={currentMonthTransactions} showValues={showValues} onImportar={rec.lancar ? () => setIsAiModalOpen(true) : undefined} onSelecionar={abrirGrupo} filtroAtivo={subcategoriaFiltro} />}
           </div>
 
           {/* Com erro de carga a lista não existe: um "Nenhum lançamento" aqui
@@ -1745,7 +1771,7 @@ export default function Dashboard() {
                     >
                       A vencer
                     </button>
-                    {recentTransactions.length > 0 && (
+                    {recentTransactions.length > 0 && rec.lancar && (
                       <button
                         onClick={() => { if (modoSelecao) { sairDaSelecao(); } else { setAcoesAbertas(null); setModoSelecao(true); } }}
                         className={`min-h-9 cursor-pointer whitespace-nowrap rounded-field border px-3 text-xs font-medium transition-colors ${modoSelecao ? 'bg-brand/15 text-brand border-brand/30' : 'border-line bg-white/5 text-ink-2 hover:text-ink'}`}
@@ -1837,7 +1863,7 @@ export default function Dashboard() {
                       <ul className="flex flex-col gap-0.5">
                         {grupo.itens.map((tx) => (
                           <li key={tx.id}>
-                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} />
+                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} etiqueta={modoPainel === 'todos' ? rotuloDoPerfilDe(tx.perfil_id) : undefined} somenteConsulta={modoPainel === 'todos'} />
                           </li>
                         ))}
                       </ul>
@@ -1911,7 +1937,7 @@ export default function Dashboard() {
         />
       )}
 
-      <TransactionModal isOpen={isModalOpen} perfilId={rec.lancar && perfilAtivoObj ? perfilAtivoObj.id : undefined} empresa={modoPainel === 'empresa'} onClose={() => setIsModalOpen(false)} onSave={refreshTransactions} onImportarFatura={() => { setIsModalOpen(false); setIsAiModalOpen(true); }} />
+      <TransactionModal isOpen={isModalOpen} perfilId={rec.lancar && perfilAtivoObj ? perfilAtivoObj.id : undefined} perfilNome={perfis.length > 1 && perfilAtivoObj ? rotuloPerfil(perfilAtivoObj) : undefined} empresa={modoPainel === 'empresa'} onClose={() => setIsModalOpen(false)} onSave={refreshTransactions} onImportarFatura={() => { setIsModalOpen(false); setIsAiModalOpen(true); }} />
       <EditTransactionModal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} transaction={editingTransaction} onSave={refreshTransactions} empresa={!!editingTransaction && perfis.some(p => p.id === editingTransaction.perfil_id && p.tipo !== 'pf')} />
       <IncomeListModal isOpen={isIncomeModalOpen} onClose={() => setIsIncomeModalOpen(false)} incomes={receitasList} onEdit={handleEditTransaction} onDelete={handleDeleteTransaction} onTogglePaid={handleTogglePaid} formatMoney={formatMoney} />
       {pilarAtivo && (
@@ -1930,7 +1956,14 @@ export default function Dashboard() {
           onEdit={handleEditTransaction}
         />
       )}
-      <AiUploadModal isOpen={isAiModalOpen} perfilId={rec.lancar && perfilAtivoObj ? perfilAtivoObj.id : undefined} onClose={() => setIsAiModalOpen(false)} />
+      <DetalheLancamento
+        tx={detalheTx}
+        nomePerfil={detalheTx ? rotuloDoPerfilDe(detalheTx.perfil_id) : ''}
+        showValues={showValues}
+        onClose={() => setDetalheTx(null)}
+        onAbrirPerfil={() => { const id = detalheTx?.perfil_id || idPF; if (id) void trocarPerfil(id); }}
+      />
+      <AiUploadModal isOpen={isAiModalOpen && rec.lancar} perfilId={rec.lancar && perfilAtivoObj ? perfilAtivoObj.id : undefined} onClose={() => setIsAiModalOpen(false)} />
       <AdvisorModal
         isOpen={isPlannerOpen}
         onClose={() => setIsPlannerOpen(false)}
@@ -2026,7 +2059,7 @@ export default function Dashboard() {
         insights={insights}
       />
       <WelcomeModal
-        isOpen={pronto && insights.needsOnboarding && !!userId}
+        isOpen={pronto && rec.jornada && insights.needsOnboarding && !!userId}
         userId={userId}
         suggestedIncome={insights.referenceIncome}
         onComplete={refreshProfile}

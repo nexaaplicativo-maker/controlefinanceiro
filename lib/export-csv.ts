@@ -19,9 +19,13 @@ export interface LinhaTxCsv {
 
 export const CABECALHO_CSV = ['Data', 'Descrição', 'Categoria', 'Tipo', 'Valor', 'Pago', 'Parcela', 'Perfil'];
 
-/** Campo com ; " ou quebra de linha precisa de aspas, e aspas internas dobram. */
+/** Campo com ; " ou quebra de linha precisa de aspas, e aspas internas dobram.
+ *  Campo que começa com = + - @ (ou tab/CR) ganha um apóstrofo: sem isso o
+ *  Excel executa a descrição de um lançamento como fórmula. Valores nunca são
+ *  negativos (o sinal vem do Tipo), então números não são afetados. */
 export function escaparCsv(valor: string): string {
-  const v = String(valor ?? '');
+  let v = String(valor ?? '');
+  if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
   return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 

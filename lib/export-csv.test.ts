@@ -34,6 +34,14 @@ describe('CSV de lançamentos com perfil', () => {
     expect(b.endsWith(';')).toBe(true);
   });
 
+  it('neutraliza fórmulas no início do campo', () => {
+    expect(escaparCsv('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
+    expect(escaparCsv('+55 11')).toBe("'+55 11");
+    expect(escaparCsv('-desconto')).toBe("'-desconto");
+    expect(escaparCsv('@soma')).toBe("'@soma");
+    expect(escaparCsv('10,5')).toBe('10,5');
+  });
+
   it('escapa ; aspas e quebras de linha, inclusive no nome do perfil', () => {
     expect(escaparCsv('a;b')).toBe('"a;b"');
     expect(escaparCsv('diz "oi"')).toBe('"diz ""oi"""');

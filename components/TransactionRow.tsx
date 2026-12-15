@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
-import { CheckCircle2, Clock, Edit2, FileText, Loader2, Trash2 } from "lucide-react";
+import { CheckCircle2, Clock, Edit2, Eye, FileText, Loader2, Trash2 } from "lucide-react";
 
 import { Money } from "./ui/Money";
 import { IconeSubcategoria } from "./ui/IconeSubcategoria";
@@ -55,6 +55,11 @@ interface TransactionRowProps {
   onToggleSelecao: () => void;
   acoesVisiveis: boolean;
   onAlternarAcoes: () => void;
+  /** Nome do perfil (Pessoal, MEI...), mostrado em "Tudo junto" (RF-022). */
+  etiqueta?: string;
+  /** "Tudo junto": sem pagar/editar/excluir; a única ação é `onEdit`, que
+   *  abre o detalhe com "Abrir no perfil". */
+  somenteConsulta?: boolean;
 }
 
 // Alvo dos botões de ação: compacto com cursor, 44px reais no toque.
@@ -89,7 +94,7 @@ const BOTAO_ACAO =
  * Trocar `group-hover:` por um seletor de classe única mata a revelação com
  * cursor, e o sintoma seria "as ações nunca aparecem no desktop".
  */
-export function TransactionRow({ title, category, amount, visible, type, isPaid, onTogglePaid, onDelete, onEdit, receiptUrl, subcategoria, modoSelecao, selecionado, onToggleSelecao, acoesVisiveis, onAlternarAcoes }: TransactionRowProps) {
+export function TransactionRow({ title, category, amount, visible, type, isPaid, onTogglePaid, onDelete, onEdit, receiptUrl, subcategoria, modoSelecao, selecionado, onToggleSelecao, acoesVisiveis, onAlternarAcoes, etiqueta, somenteConsulta }: TransactionRowProps) {
   const isIncome = type === 'income';
   const idAcoes = useId();
   const botaoRef = useRef<HTMLButtonElement>(null);
@@ -169,6 +174,11 @@ export function TransactionRow({ title, category, amount, visible, type, isPaid,
                 {isIncome ? 'A receber' : 'A pagar'}
               </span>
             )}
+            {etiqueta && (
+              <span className="shrink-0 rounded-full bg-white/10 px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
+                {etiqueta}
+              </span>
+            )}
             <span className="flex min-w-0 items-center gap-1.5">
               {/* Ordem de degradação: só a subcategoria trunca. */}
               <span className="truncate">{subcategoria || category || "Sem categoria"}</span>
@@ -206,6 +216,9 @@ export function TransactionRow({ title, category, amount, visible, type, isPaid,
               : 'pointer-coarse:hidden'
           }`}
         >
+          {somenteConsulta ? (
+            <button onClick={onEdit} aria-label="Ver detalhes" className={`${BOTAO_ACAO} text-ink-3 hover:bg-white/5 hover:text-ink`}><Eye className="h-4 w-4" /></button>
+          ) : (<>
           {isPaid !== undefined && (
             <button
               onClick={onTogglePaid}
@@ -217,6 +230,7 @@ export function TransactionRow({ title, category, amount, visible, type, isPaid,
           )}
           <button onClick={onEdit} aria-label="Editar" className={`${BOTAO_ACAO} text-ink-3 hover:bg-white/5 hover:text-ink`}><Edit2 className="h-4 w-4" /></button>
           <button onClick={onDelete} aria-label="Excluir" className={`${BOTAO_ACAO} text-ink-3 hover:bg-neg/10 hover:text-neg`}><Trash2 className="h-4 w-4" /></button>
+          </>)}
         </div>
       )}
     </div>

@@ -8,6 +8,7 @@ import { Money } from "./ui/Money";
 import { DivisaoRenda } from "./DivisaoRenda";
 import { AI_ENABLED } from "../lib/features";
 import { formatMoney } from "../lib/format";
+import { classeDoValorGrande } from "../lib/tamanho-valor";
 import type { DivisaoDaRenda, IdDoSegmento } from "../lib/divisao-renda";
 
 export interface CardQuantoSobraProps {
@@ -88,7 +89,7 @@ export function CardQuantoSobra({
                 value={sobra}
                 visible={showValues}
                 tom={sobra < 0 ? 'neg' : sobra === 0 ? 'muted' : 'ink'}
-                className="text-[40px] leading-none font-extrabold tracking-tight"
+                className={`${classeDoValorGrande(formatMoney(sobra, showValues))} leading-none font-extrabold tracking-tight`}
               />
             </p>
 

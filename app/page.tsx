@@ -97,6 +97,7 @@ import {
   type PerfilPainel,
   type ModoPainel,
 } from "../lib/perfil-ativo";
+import { lerPedidoDeAbertura } from "../lib/barra-navegacao";
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
@@ -339,6 +340,25 @@ export default function Dashboard() {
   useEffect(() => () => {
     window.dispatchEvent(new CustomEvent(EVENTO_PERFIL_ATIVO, { detail: { modo: 'pessoal' } }));
   }, []);
+
+  // Barra de baixo usada em /casais ou /admin: chega aqui com `?abrir=<tela>`.
+  // Espera o perfil carregar (Cartões só existe no Pessoal) e limpa a URL para
+  // a tela não reabrir num recarregar.
+  const pedidoDaBarra = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (pedidoDaBarra.current === undefined) {
+      pedidoDaBarra.current = lerPedidoDeAbertura(window.location.search);
+      if (pedidoDaBarra.current) window.history.replaceState(window.history.state, '', '/');
+    }
+    const nome = pedidoDaBarra.current;
+    if (!nome || isLoading || escolhendoPerfil) return;
+    pedidoDaBarra.current = null;
+    if (modalPermitido(nome, modoPainel)) {
+      window.dispatchEvent(new CustomEvent('openModal', { detail: nome }));
+    } else {
+      toast("Cartões fica no perfil Pessoal. Troque o perfil para abrir.", "warning");
+    }
+  }, [isLoading, escolhendoPerfil, modoPainel]);
 
   /** Troca o perfil e salva a escolha na conta (RF-021: vale em qualquer aparelho). */
   const trocarPerfil = async (id: string) => {
@@ -1810,16 +1830,17 @@ export default function Dashboard() {
                 )}
 
                 {subcategoriaFiltro && (
-                  <div className="flex items-center gap-2 -mt-1">
-                    <span className="text-xs text-ink-3">Mostrando apenas</span>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 -mt-1">
+                    <span className="text-xs text-ink-3">Filtrando:</span>
                     <button
                       onClick={() => { setSubcategoriaFiltro(null); setMostrarTodos(false); }}
-                      className="inline-flex items-center gap-1.5 bg-brand/15 text-brand border border-brand/30 px-2.5 py-1 rounded-full text-xs font-medium hover:bg-brand/25 transition-colors cursor-pointer"
+                      aria-label={`Tirar o filtro ${subcategoriaFiltro}`}
+                      className="inline-flex min-w-0 max-w-full items-center gap-1.5 bg-brand/15 text-brand border border-brand/30 px-2.5 py-1 rounded-full text-xs font-medium hover:bg-brand/25 transition-colors cursor-pointer"
                     >
-                      {subcategoriaFiltro}
-                      <X className="w-3 h-3" />
+                      <span className="truncate">{subcategoriaFiltro}</span>
+                      <X aria-hidden className="w-3 h-3 shrink-0" />
                     </button>
-                    <span className="text-xs text-ink-3">
+                    <span className="text-xs text-ink-3 whitespace-nowrap">
                       {listaFiltrada.length} {listaFiltrada.length === 1 ? 'compra' : 'compras'}
                     </span>
                   </div>
@@ -1863,7 +1884,7 @@ export default function Dashboard() {
                       <ul className="flex flex-col gap-0.5">
                         {grupo.itens.map((tx) => (
                           <li key={tx.id}>
-                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} etiqueta={modoPainel === 'todos' ? rotuloDoPerfilDe(tx.perfil_id) : undefined} somenteConsulta={modoPainel === 'todos'} />
+                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} etiqueta={modoPainel === 'todos' ? rotuloDoPerfilDe(tx.perfil_id) : undefined} somenteConsulta={modoPainel === 'todos'} parcela={tx.installment_info} />
                           </li>
                         ))}
                       </ul>

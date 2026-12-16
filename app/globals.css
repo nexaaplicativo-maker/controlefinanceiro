@@ -293,3 +293,16 @@ input, textarea, select, [contenteditable], .prose, .selectable {
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
+
+/* "Reduzir movimento" ligado no aparelho: transições e animações em CSS ficam
+   praticamente instantâneas (o `motion` é tratado em MovimentoReduzido.tsx).
+   0.01ms, e não `none`, para os eventos de fim de transição continuarem
+   disparando. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Home, CreditCard, BarChart3, Settings, Plus, Camera, PenTool } from "lucide-react";
 import { AI_ENABLED } from "../lib/features";
+import { destinoDaBarra } from "../lib/barra-navegacao";
 import { Sheet } from "./ui/Sheet";
 
 /**
@@ -68,8 +69,15 @@ export function BottomNav() {
    * Botão que não faz nada é pior que botão ausente.
    */
   const naVisaoGeral = (usePathname() ?? '') === '/';
+  const router = useRouter();
 
   const openModal = (name: string) => {
+    // Fora da Visão Geral ninguém escuta `openModal`: volta para ela pedindo
+    // a tela pela URL (ver `lib/barra-navegacao.ts`).
+    if (!naVisaoGeral) {
+      router.push(destinoDaBarra(name));
+      return;
+    }
     setActiveTab(name);
     // 'home' não abre modal nenhum — antes o botão Início era decorativo.
     // Agora ele volta ao topo do dashboard, que é o comportamento esperado.

@@ -208,6 +208,12 @@ menu que não levava a nada. Com a IA ligada, o `+` abre uma folha ("Adicionar")
 com "Novo lançamento" e "Ler fatura"; com a IA desligada sobraria uma opção só,
 então ele lança direto, sem menu. Essa folha é o `components/ui/Sheet.tsx`.
 
+Os **outros quatro botões fora de `/`** (desde 16/12/2026) navegam em vez de
+disparar o evento: Início vai para `/`, e Cartões, Gráficos e Ajustes vão para
+`/?abrir=<tela>` (`lib/barra-navegacao.ts`). A página lê o pedido uma vez,
+limpa a URL com `replaceState`, espera `isLoading` e a escolha de perfil, e só
+então dispara o `openModal`. Fora do Pessoal, "cartoes" não abre e mostra aviso.
+
 Existe um **segundo evento no `window`**, `nexa:modo-selecao`
 (`EVENTO_MODO_SELECAO`, exportado de `components/BottomNav.tsx`), no sentido
 **página -> barra**: `app/page.tsx` o emite com `detail: { ativo }` quando a

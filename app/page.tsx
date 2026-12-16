@@ -97,6 +97,7 @@ import {
   type PerfilPainel,
   type ModoPainel,
 } from "../lib/perfil-ativo";
+import { lerPedidoDeAbertura } from "../lib/barra-navegacao";
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
@@ -339,6 +340,25 @@ export default function Dashboard() {
   useEffect(() => () => {
     window.dispatchEvent(new CustomEvent(EVENTO_PERFIL_ATIVO, { detail: { modo: 'pessoal' } }));
   }, []);
+
+  // Barra de baixo usada em /casais ou /admin: chega aqui com `?abrir=<tela>`.
+  // Espera o perfil carregar (Cartões só existe no Pessoal) e limpa a URL para
+  // a tela não reabrir num recarregar.
+  const pedidoDaBarra = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (pedidoDaBarra.current === undefined) {
+      pedidoDaBarra.current = lerPedidoDeAbertura(window.location.search);
+      if (pedidoDaBarra.current) window.history.replaceState(window.history.state, '', '/');
+    }
+    const nome = pedidoDaBarra.current;
+    if (!nome || isLoading || escolhendoPerfil) return;
+    pedidoDaBarra.current = null;
+    if (modalPermitido(nome, modoPainel)) {
+      window.dispatchEvent(new CustomEvent('openModal', { detail: nome }));
+    } else {
+      toast("Cartões fica no perfil Pessoal. Troque o perfil para abrir.", "warning");
+    }
+  }, [isLoading, escolhendoPerfil, modoPainel]);
 
   /** Troca o perfil e salva a escolha na conta (RF-021: vale em qualquer aparelho). */
   const trocarPerfil = async (id: string) => {

@@ -1,6 +1,23 @@
 # Status
 
 ## Em andamento
+- **Entrega 2 sem Meta (RF-012, RF-013, RF-016)**, branch
+  `feature/rf-012-013-016-transferencia-das`. SQL `2026-12-17-entrega2-transferencia-das.sql`
+  **aplicado e conferido** (10 consultas), mais o ajuste "negar por padrão" em
+  `criar_transferencia`. Painel: "Transferir" no seletor de perfis, apagar/desfazer
+  em par, atividade do MEI, `DasCard` (aviso dia 15, "Paguei o DAS", "Já lancei,
+  só marcar", nov/26–abr/27). Bot: "transferi"/"tirei" e "paguei das" prontos
+  (sem Meta). Fora do Pessoal, as pernas não somam (resumo, relatórios,
+  calendário, Raio-x, atividade); no Pessoal a entrada é renda (pró-labore).
+  Revisão de código e de segurança: nenhum crítico; altos e médios corrigidos.
+  735 testes, `tsc` e lint limpos. **Pendências conhecidas:** (1) lançar o DAS e
+  marcar como pago são 2 gravações separadas (rollback só no cliente) — sugestão:
+  RPC `registrar_das`; (2) o "Desfazer" de um DAS lançado não religa
+  `das_pagamentos.transaction_id`; (3) insert direto em `transactions` aceita
+  `source`/`external_id` do cliente (só afeta os próprios dados); (4) métricas
+  agregadas (`mcp/`, `2026-10-01-admin-stats`, `advisor-context`) ainda contam as
+  pernas; (5) valores de 2026 (salário mínimo) e fontes da `config_oficial`
+  a confirmar — sem eles, o DAS de nov e dez/26 não tem sugestão.
 - **Nome do usuário na saudação** (16/12/2026), branch `feat/nome-usuario`.
   Sem SQL: o nome fica em `user_metadata.full_name`, o mesmo campo que o
   cadastro pelo WhatsApp já gravava e que o Google preenche sozinho. O

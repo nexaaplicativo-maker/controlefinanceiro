@@ -241,15 +241,15 @@ begin
   if p_user_id is null then
     raise exception 'parametros_invalidos';
   end if;
-  if v_role in ('authenticated', 'anon') then
+  -- Nega por padrão: só o service_role (bot) escolhe o dono. Qualquer outro
+  -- papel, inclusive chamada sem JWT, precisa ser o próprio usuário logado.
+  if v_role <> 'service_role' then
     if v_uid is null or v_uid <> p_user_id then
       raise exception 'nao_autorizado';
     end if;
     if p_source is not null or v_ext is not null then
       raise exception 'parametro_reservado_ao_servidor';
     end if;
-  elsif v_role <> 'service_role' and v_role <> '' then
-    raise exception 'nao_autorizado';
   end if;
 
   if p_origem is null or p_destino is null or p_origem = p_destino then

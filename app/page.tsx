@@ -138,7 +138,7 @@ const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Jul
 /** Itens do menu "Mais ferramentas" que existem também no MEI/PJ e no "Tudo junto". */
 const FERRAMENTAS_DE_EMPRESA = new Set(['Relatórios', 'Raio-x dos gastos', 'Calendário', 'Adicionar MEI ou PJ']);
 
-const COLUNAS_TX = 'id, user_id, perfil_id, title, amount, category, subcategoria, type, date, is_paid, is_split, installment_group, installment_info, import_group, receipt_url, wallet_id, goal_id, transferencia_id';
+const COLUNAS_TX = 'id, user_id, perfil_id, title, amount, category, subcategoria, type, date, is_paid, is_split, installment_group, installment_info, import_group, receipt_url, wallet_id, goal_id, transferencia_id, source, external_id';
 
 const TX_WINDOW = (() => {
   const from = new Date();
@@ -306,7 +306,7 @@ export default function Dashboard() {
   const [escolhendoPerfil, setEscolhendoPerfil] = useState(false);
 
   const idPF = useMemo(() => perfilPF(perfis)?.id, [perfis]);
-  const modoPainel: ModoPainel = modoDoPerfil(perfilAtivo, perfis);
+  const modoPainel: ModoPainel = useMemo(() => modoDoPerfil(perfilAtivo, perfis), [perfilAtivo, perfis]);
   const rec = recursosDoModo(modoPainel);
   const perfilAtivoObj = perfis.find(p => p.id === perfilAtivo);
   /** Etiqueta do perfil de um lançamento; sem `perfil_id` (legado) é o PF. */
@@ -780,7 +780,7 @@ export default function Dashboard() {
         danger: true,
       });
       if (!ok) return;
-      const { error } = await supabase.from('transactions').delete().eq('transferencia_id', tx.transferencia_id);
+      const { error } = await supabase.from('transactions').delete().eq('transferencia_id', tx.transferencia_id).eq('user_id', userId);
       if (error) { toast("Erro ao excluir a transferência.", "error"); return; }
       setAllTransactions(prev => prev.filter(t => t.transferencia_id !== tx.transferencia_id));
       toastWithUndo("Transferência excluída.", async () => {
@@ -898,11 +898,13 @@ export default function Dashboard() {
     const removidas = todasTransacoes.filter(t => selecionados.includes(t.id) || (t.transferencia_id && transfSel.has(t.transferencia_id)));
     if (removidas.length === 0) return;
 
-    const total = removidas.reduce((acc, t) => acc + (t.type === 'expense' ? t.amount : 0), 0);
+    const selecionadas = removidas.filter(t => selecionados.includes(t.id));
+    const total = selecionadas.reduce((acc, t) => acc + (t.type === 'expense' && !t.transferencia_id ? t.amount : 0), 0);
+    const avisoPar = transfSel.size > 0 ? ' Transferências levam junto a outra parte, no outro perfil.' : '';
 
     const confirmado = await confirmDialog({
-      title: `Apagar ${removidas.length} ${removidas.length === 1 ? 'lançamento' : 'lançamentos'}?`,
-      message: `Somam ${formatMoney(total)} em despesas. Dá para desfazer logo depois.`,
+      title: `Apagar ${selecionadas.length} ${selecionadas.length === 1 ? 'lançamento' : 'lançamentos'}?`,
+      message: `Somam ${formatMoney(total)} em despesas.${avisoPar} Dá para desfazer logo depois.`,
       confirmLabel: 'Apagar',
       cancelLabel: 'Cancelar',
       danger: true,
@@ -1025,13 +1027,16 @@ export default function Dashboard() {
     return (parseInt(month) - 1) === activeMonth && parseInt(year) === activeYear;
   }), [visibleTransactions, activeMonth, activeYear]);
 
+  // Fora do Pessoal, as pernas de transferência não são receita nem gasto (RF-012).
+  const somaveisDoMes = useMemo(() => lancamentosParaSomar(currentMonthTransactions, modoPainel), [currentMonthTransactions, modoPainel]);
+
   // Uma varredura só para o que antes eram seis.
   const doMes = useMemo(() => {
     let totalIncome = 0, totalExpense = 0;
     const contasFixas: any[] = [], variaveis: any[] = [], cartoes: any[] = [];
     const investimentos: any[] = [], receitasList: any[] = [];
 
-    for (const t of currentMonthTransactions) {
+    for (const t of somaveisDoMes) {
       if (t.type === 'income') totalIncome += t.amount; else totalExpense += t.amount;
 
       const c = t.category;
@@ -1046,7 +1051,7 @@ export default function Dashboard() {
     }
 
     return { totalIncome, totalExpense, contasFixas, variaveis, cartoes, investimentos, receitasList };
-  }, [currentMonthTransactions]);
+  }, [somaveisDoMes]);
 
   const { totalIncome, totalExpense, contasFixas, variaveis, cartoes, investimentos, receitasList } = doMes;
   const balance = totalIncome - totalExpense;
@@ -2041,13 +2046,13 @@ export default function Dashboard() {
       <SubscriptionTrackerModal isOpen={isTrackerOpen} onClose={() => setIsTrackerOpen(false)} transactions={allTransactions} />
       <TransferenciaModal isOpen={isTransferenciaOpen} onClose={() => setIsTransferenciaOpen(false)} perfis={perfis} origemId={perfilAtivoObj?.id ?? null} userId={userId} onSalvo={refreshTransactions} />
       <ReportsModal isOpen={isReportsOpen} onClose={() => setIsReportsOpen(false)} transactions={lancamentosParaSomar(currentMonthTransactions, modoPainel)} allTransactions={lancamentosParaSomar(allTransactions, modoPainel)} activeMonth={activeMonth} activeYear={activeYear} onPrevMonth={handlePrevMonth} onNextMonth={handleNextMonth} />
-      <ActivityModal isOpen={isActivityOpen} onClose={() => setIsActivityOpen(false)} transactions={allTransactions} dueBills={dueBills} />
+      <ActivityModal isOpen={isActivityOpen} onClose={() => setIsActivityOpen(false)} transactions={lancamentosParaSomar(allTransactions, modoPainel)} dueBills={dueBills} />
       <ProfileModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} userEmail={userEmail} userRole={userRole} />
       <CoupleModal isOpen={isCoupleOpen} onClose={() => setIsCoupleOpen(false)} />
       <GoalsModal isOpen={isGoalsOpen} onClose={() => setIsGoalsOpen(false)} onSaved={refreshTransactions} />
       <CategoryManagerModal isOpen={isCategoryOpen} onClose={() => setIsCategoryOpen(false)} />
       <WalletsModal isOpen={isWalletsOpen} onClose={() => setIsWalletsOpen(false)} userId={userId} />
-      <FinancialCalendarModal isOpen={isCalendarOpen} onClose={() => setIsCalendarOpen(false)} transactions={allTransactions} />
+      <FinancialCalendarModal isOpen={isCalendarOpen} onClose={() => setIsCalendarOpen(false)} transactions={lancamentosParaSomar(allTransactions, modoPainel)} />
 
       <BudgetModal isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} transactions={allTransactions} currentIncome={rendaLiquida} activeMonth={activeMonth} activeYear={activeYear} />
       <StageRoadmapModal
@@ -2069,8 +2074,8 @@ export default function Dashboard() {
       <SpendingInsightsModal
         isOpen={isSpendingOpen}
         onClose={() => setIsSpendingOpen(false)}
-        monthTransactions={currentMonthTransactions}
-        allTransactions={allTransactions}
+        monthTransactions={lancamentosParaSomar(currentMonthTransactions, modoPainel)}
+        allTransactions={lancamentosParaSomar(allTransactions, modoPainel)}
         activeMonth={activeMonth}
         activeYear={activeYear}
         income={rendaLiquida}

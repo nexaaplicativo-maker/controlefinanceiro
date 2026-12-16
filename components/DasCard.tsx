@@ -52,6 +52,8 @@ export function DasCard({
   const [config, setConfig] = useState<LinhaConfig[]>([]);
   const [pagas, setPagas] = useState<string[]>([]);
   const [carregado, setCarregado] = useState(false);
+  const [erroCarga, setErroCarga] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   const [formAberto, setFormAberto] = useState(false);
   const [competencia, setCompetencia] = useState(() => competenciasRecentes(hoje, 1)[0]);
   const [valor, setValor] = useState("");
@@ -66,11 +68,13 @@ export function DasCard({
     ]).then(([cfg, pg]) => {
       if (!vivo) return;
       if (cfg.data) setConfig(cfg.data as LinhaConfig[]);
-      if (pg.data) setPagas(pg.data.map((p: { competencia: string }) => p.competencia));
+      if (pg.error) { setErroCarga(true); return; }
+      setErroCarga(false);
+      setPagas((pg.data ?? []).map((p: { competencia: string }) => p.competencia));
       setCarregado(true);
     });
     return () => { vivo = false; };
-  }, [perfil.id]);
+  }, [perfil.id, tentativa]);
 
   const sugerido = valorDasSugerido(perfil.atividade_mei ?? null, competencia, config);
 
@@ -86,7 +90,7 @@ export function DasCard({
   const trocarCompetencia = (c: string) => {
     setCompetencia(c);
     const s = valorDasSugerido(perfil.atividade_mei ?? null, c, config);
-    if (s) setValor(s.valor.toFixed(2).replace(".", ","));
+    setValor(s ? s.valor.toFixed(2).replace(".", ",") : "");
   };
 
   const salvarAtividade = async (a: AtividadeMei) => {
@@ -132,7 +136,7 @@ export function DasCard({
     });
     if (error) {
       // Sem a marcação, o lançamento solto confundiria: desfaz.
-      if (transactionId) await supabase.from("transactions").delete().eq("id", transactionId);
+      if (transactionId) await supabase.from("transactions").delete().eq("id", transactionId).eq("user_id", userId);
       setSalvando(null);
       toast(
         error.code === "23505" ? `O DAS de ${rotuloCompetencia(competencia)} já está marcado como pago.` : "Não consegui marcar o DAS. Tente de novo.",
@@ -158,7 +162,7 @@ export function DasCard({
           <CalendarCheck aria-hidden className="h-5 w-5 text-brand" />
           <h2 className="text-base font-semibold text-ink">DAS do MEI</h2>
         </div>
-        {!formAberto && perfil.atividade_mei && (
+        {!formAberto && perfil.atividade_mei && carregado && (
           <button
             type="button"
             onClick={abrirForm}
@@ -168,6 +172,15 @@ export function DasCard({
           </button>
         )}
       </div>
+
+      {erroCarga && (
+        <div role="alert" className="mt-3 flex items-center justify-between gap-3 rounded-field border border-line bg-white/5 p-3 text-sm text-ink-2">
+          <span>Não consegui ver quais DAS estão pagos.</span>
+          <button type="button" onClick={() => setTentativa((n) => n + 1)} className="min-h-11 shrink-0 font-medium text-brand hover:text-brand-strong cursor-pointer">
+            Tentar de novo
+          </button>
+        </div>
+      )}
 
       {aviso && (
         <p role="status" className={`mt-3 rounded-field border p-3 text-sm ${aviso.atrasado ? "border-neg/30 bg-neg/10 text-neg" : "border-warn/30 bg-warn/10 text-warn"}`}>
@@ -254,7 +267,7 @@ export function DasCard({
         </form>
       ) : null}
 
-      <div className="mt-5">
+      {carregado && <div className="mt-5">
         <p className="text-xs text-ink-3">Perdão de dívidas do MEI: exige o DAS em dia de nov/26 a abr/27.</p>
         <ul className="mt-2 grid grid-cols-3 gap-2 xs:grid-cols-6">
           {janela.map((m) => (
@@ -268,7 +281,7 @@ export function DasCard({
           {perfil.atividade_mei ? `Atividade: ${ROTULO_ATIVIDADE[perfil.atividade_mei]}. ` : ""}
           Informativo; não é orientação tributária. Confira com seu contador.
         </p>
-      </div>
+      </div>}
     </Card>
   );
 }

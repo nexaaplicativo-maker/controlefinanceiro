@@ -230,7 +230,7 @@ async function transferir(db: SupabaseClient, userId: string, msg: MensagemReceb
     await sendWhatsApp(msg.from, msgPerfilFaltando(faltando, appUrl()));
     return;
   }
-  const { error } = await db.rpc('criar_transferencia', {
+  const { data: r, error } = await db.rpc('criar_transferencia', {
     p_user_id: userId,
     p_origem: origem,
     p_destino: destino,
@@ -244,6 +244,8 @@ async function transferir(db: SupabaseClient, userId: string, msg: MensagemReceb
     await sendWhatsApp(msg.from, MSG_ERRO_GRAVAR);
     return;
   }
+  // Reentrega da mesma mensagem: já foi registrada e respondida.
+  if ((r as { ja_existia?: boolean } | null)?.ja_existia) return;
   await sendWhatsApp(msg.from, msgTransferenciaRegistrada(t, reais));
 }
 
@@ -258,6 +260,10 @@ async function pagarDas(db: SupabaseClient, userId: string, msg: MensagemRecebid
     await sendWhatsApp(msg.from, msgPerfilFaltando('mei', appUrl()));
     return;
   }
+  // Reentrega da Meta: esta mensagem já virou lançamento e já foi respondida.
+  const { data: mesmaMsg } = await db.from('transactions').select('id').eq('user_id', userId).eq('external_id', `wa:${msg.messageId}`).maybeSingle();
+  if (mesmaMsg) return;
+
   const competencia = competenciaPadrao(dataSP(msg.timestamp));
   const { data: jaPago } = await db.from('das_pagamentos').select('id').eq('perfil_id', mei.id).eq('competencia', competencia).maybeSingle();
   if (jaPago) {

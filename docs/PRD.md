@@ -249,7 +249,7 @@ Respeita o limite de chamadas por usuário (padrão de `ai_rate_limits`).
 - Dado "apagar último" sem lançamentos pelo WhatsApp, então responde "Nada para apagar".
 - Dado "apagar último" duas vezes, então apaga os dois últimos, um por vez, na ordem inversa.
 
-**RF-012 Transferência entre perfis (Must)** — Ex.: "transferi 1000 pj pf", "tirei 500 do mei"
+**RF-012 Transferência entre perfis (Must)** *[implementado 17/12/2026: painel + comando do bot, aguardando a Meta]* — Ex.: "transferi 1000 pj pf", "tirei 500 do mei"
 (destino padrão PF). Sintaxe: as duas formas são aceitas (decidido em 16/12/2026). Registra a saída na origem e a
 entrada no destino, ligadas entre si e marcadas como transferência.
 - Dado uma transferência de 1.000 de PJ para PF, então o saldo do PJ cai 1.000, o do PF sobe 1.000 e o saldo consolidado não muda.
@@ -307,7 +307,7 @@ uso do cofre aumenta no painel; um segundo usuário não consegue abrir o arquiv
 ### Entrega 3 — Regras de 2027 (teto, DAS, configuração oficial)
 *Nota v1.4: RF-013 e RF-016 são antecipados para dez/2026–jan/2027 (antes do lançamento), junto
 com a Entrega 2; RF-014 e RF-015 ficam para jan–fev/2027, depois da transferência (RF-012).*
-**RF-013 Tabela de configuração oficial (Must)** — Valores oficiais em tabela com chave, valor,
+**RF-013 Tabela de configuração oficial (Must)** *[implementado 17/12/2026; valores de 2026 e fontes a confirmar]* — Valores oficiais em tabela com chave, valor,
 início e fim de vigência, fonte (norma/URL) e data de atualização. Leitura para todos; escrita só
 admin/service role. Código nunca tem esses números fixos.
 Valores iniciais informados pelo dono (conferir fonte oficial antes do lançamento):
@@ -329,7 +329,7 @@ orientação tributária; fale com seu contador".
 - Dado o alerta de 80% já enviado, quando outra entrada for lançada abaixo de 100%, então não reenvia.
 - Dado que o lançamento que cruza o limite veio do WhatsApp, então o alerta vai na própria resposta (sem template). Dado que veio do painel, então vai por template pago (um dos 2 casos permitidos, §4).
 
-**RF-016 DAS: registro e lembrete mensal (Must)** — `paguei das` registra saída no perfil MEI
+**RF-016 DAS: registro e lembrete mensal (Must)** *[registro e aviso no painel implementados 17/12/2026; lembrete por WhatsApp aguarda a Meta]* — `paguei das` registra saída no perfil MEI
 (valor da configuração para a atividade do MEI, editável na confirmação), categoria de impostos, e
 marca a competência como paga. Lembrete mensal por template (pago) para quem tem perfil MEI e não
 marcou o DAS da competência. Mensagem cita que o perdão de dívidas exige DAS em dia de nov/2026 a

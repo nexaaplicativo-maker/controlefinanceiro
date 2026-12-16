@@ -1,5 +1,5 @@
 # PRD — Nexa (assistente financeiro no WhatsApp para MEI, PJ e PF)
-Versão: 1.3 | Atualizado em: 2026-12-15 | Status: Aprovado para as Entregas 1 e 1B (demais entregas com [PENDENTE])
+Versão: 1.4 | Atualizado em: 2026-12-15 | Status: Aprovado (v1.4, 15/12/2026) — itens marcados [PENDENTE] seguem em aberto
 
 > Este PRD é a fonte da verdade de ESCOPO. A fonte da verdade TÉCNICA continua sendo
 > `CONTEXTO-IA.md` (schema, segurança, comandos). Em conflito sobre "o que fazer", vale este PRD;
@@ -10,7 +10,9 @@ Versão: 1.3 | Atualizado em: 2026-12-15 | Status: Aprovado para as Entregas 1 e
 O Nexa passa de app web de finanças pessoais (beta fechado) para um assistente no WhatsApp em que
 o usuário lança entradas e saídas por texto ou áudio, em até 3 perfis separados (PF, MEI, PJ), e
 recebe alertas informativos de 2027 (teto do MEI, DAS, IR). O painel web atual vira a visão
-consolidada. O Nexa só informa; não dá orientação tributária.
+consolidada. Pelo cofre, o usuário manda foto ou PDF de nota, recibo ou PIX: a IA lê, lança e
+guarda o comprovante, que alimenta a Pasta do IR (mar–mai/2027) e o aviso de garantias.
+O Nexa informa e alerta; não calcula imposto, não recomenda regime, não emite nota.
 
 ## 2. Problema e público-alvo
 - **Persona inicial:** MEI prestador de serviço (ex.: designer, eletricista, manicure, técnico de
@@ -28,6 +30,9 @@ consolidada. O Nexa só informa; não dá orientação tributária.
    em dia de nov/2026 a abr/2027), relatório de gastos dedutíveis para o IR.
 3. **Zero app para instalar:** lançar é mandar mensagem ou áudio.
 4. Valores oficiais vêm de uma tabela de configuração versionada por vigência, nunca do código.
+5. **Cofre "manda a foto que eu guardo":** uma mensagem resolve lançamento + comprovante + IR.
+6. **Pasta do IR pronta** para a declaração (mar–mai/2027), com os comprovantes anexados, e
+   **garantias** que avisam antes de vencer.
 
 ## 4. Modelo de negócio
 | Item | Valor |
@@ -36,14 +41,17 @@ consolidada. O Nexa só informa; não dá orientação tributária.
 | Preço de lançamento | R$ 24,90/mês ou R$ 199,00/ano — "preço de lançamento válido por 12 meses" |
 | Trial | 7 dias grátis, sem cartão (enquanto não houver gateway) |
 | Fundadores | Os 100 primeiros assinantes pagantes mantêm o preço de lançamento após os 12 meses |
-| Limites por plano | Nenhum limite funcional; até 3 perfis (1 PF, 1 MEI, 1 PJ) por usuário |
+| Limites por plano | Até 3 perfis (1 PF, 1 MEI, 1 PJ) por usuário; cofre (RF-028): 1 GB por usuário no plano pago e 100 MB no trial |
+| Plano grátis | Não existe (decidido em 15/12/2026): só teste grátis de 7 dias + plano pago |
 | O que gravar | Plano, periodicidade, preço travado, data de entrada, fim do trial, flag/número de fundador, status |
 | Gateway de pagamento | **[PENDENTE]** — não decidido; cobrança fica FORA do MVP técnico até o dono decidir |
 
 Custos variáveis a monitorar (contexto, não funcionalidade): mensagens recebidas no WhatsApp são
 grátis; respostas dentro da janela de 24h a partir da mensagem do usuário têm cota gratuita (dono
 informou 1.000/mês por número — **confirmar na tabela vigente da Meta**); mensagens iniciadas pelo
-Nexa fora da janela (lembrete DAS, alertas de teto) exigem **template aprovado e são pagas**.
+Nexa fora da janela exigem **template aprovado e são pagas**. Decisão de 15/12/2026: template
+pago **só** para o lembrete do DAS (RF-016) e os alertas de teto em 80% e 100% (RF-015). Todo o
+resto vai de carona numa resposta dentro da janela de 24h (RF-031), no painel ou no e-mail.
 
 ## 5. Escopo do MVP (30 dias, dividido em entregas)
 
@@ -163,7 +171,7 @@ Transferências entre perfis (quando RF-012 existir) não são somadas em dobro.
 
 **RF-023 Criar MEI ou PJ pelo painel (Must)** — "+ Adicionar MEI" / "+ Adicionar PJ" (na tela do
 RF-020 e no seletor do RF-021) abrem um formulário curto que cria o perfil. Campos mínimos:
-nome de exibição (obrigatório). PJ: só o nome (decidido em 15/12/2026). MEI: [PENDENTE] se pede a atividade (pergunta 4).
+nome de exibição (obrigatório). PJ: só o nome (decidido em 15/12/2026). MEI: [PENDENTE] se pede a atividade (pergunta 4); CNPJ e data de abertura entram na Entrega 2B (RF-032).
 - Dado usuário só com PF, quando criar um MEI, então o MEI aparece no seletor, vira o perfil ativo e o próximo login já mostra a tela do RF-020 (salvo se houver escolha salva).
 - Dado usuário que já tem MEI, então a opção "+ Adicionar MEI" não aparece e a API recusa um segundo MEI (RF-001).
 - Dado nome vazio, quando salvar, então aparece erro no campo e nada é criado.
@@ -235,7 +243,8 @@ Respeita o limite de chamadas por usuário (padrão de `ai_rate_limits`).
 | `apagar último` | Apaga o último lançamento criado pelo WhatsApp por este usuário e mostra o que foi apagado |
 | `teto` | Ver RF-014 |
 | `paguei das` | Ver RF-016 |
-| `ir` | Ver RF-018 |
+| `ir` | Ver RF-018 e RF-029 |
+| `garantias` | Ver RF-030 (Entrega 4) |
 - Dado "resumo" com lançamentos em PF e MEI, então a resposta separa PF e MEI e mostra o consolidado.
 - Dado "apagar último" sem lançamentos pelo WhatsApp, então responde "Nada para apagar".
 - Dado "apagar último" duas vezes, então apaga os dois últimos, um por vez, na ordem inversa.
@@ -247,7 +256,56 @@ entrada no destino, ligadas entre si e marcadas como transferência.
 - Dado uma transferência, então ela NÃO entra no faturamento do teto MEI nem em "entradas/saídas" do resumo (aparece em linha própria "Transferências").
 - Dado "apagar último" logo após uma transferência, então apaga as duas pernas juntas.
 
+### Entrega 2B — Cofre pelo WhatsApp e dados do MEI (decidida em 15/12/2026; jan/2027)
+Objetivo: o usuário manda foto ou PDF de nota, recibo ou PIX; a IA lê, lança e guarda o
+comprovante no perfil certo. O nome "2B" evita renumerar as Entregas 3 a 5.
+**Pré-requisito:** migrar o projeto para o Supabase Pro (~US$ 25/mês, 100 GB de armazenamento
+**[CONFIRMAR]**) antes de liberar a 2B; o plano grátis tem ~1 GB no projeto inteiro
+**[CONFIRMAR]**, incompatível com o RF-028.
+
+**RF-027 Cofre pelo WhatsApp (Must)** — Foto (JPG/PNG) ou PDF de até 10 MB enviado ao bot é
+baixado da Meta, guardado em bucket privado no perfil do prefixo da legenda (ou no padrão) e lido
+pela IA já existente: tipo (nota fiscal, recibo, PIX, boleto, outro), valor, data e emissor
+(CNPJ/CPF). O Nexa cria o lançamento e responde, por exemplo: "Nota de R$ 350,00 – Clínica X,
+12/03. Lancei como saída em Saúde (Pessoal) [e marquei para o IR]. Está certo?" (Premissa 9).
+- Dado um comprovante de PIX legível, então lança, anexa o arquivo e confirma em até 20 s (p95).
+- Dado que a IA não lê o valor, então guarda o arquivo, não lança e pergunta o valor (fluxo do RF-008).
+- Dado "mei" na legenda, então guarda e lança no perfil MEI.
+- Dado arquivo acima de 10 MB ou de outro formato, então recusa sem guardar e explica os formatos aceitos.
+- Dado "apagar último" logo depois, então apaga o lançamento e o arquivo.
+- Dado o mesmo `message.id` entregue duas vezes, então guarda um único arquivo e cria um único lançamento.
+
+**RF-028 Limite e retenção do cofre (Must)** — Limite somando todos os perfis: **1 GB por
+usuário no plano pago** e **100 MB no trial**. O painel mostra o uso; o aviso de 80% vai de
+carona (RF-031).
+- Dado o uso no limite, quando chegar um arquivo, então o lançamento é criado, o arquivo não é guardado e o usuário é avisado.
+- Dado o trial encerrado sem assinatura, então os arquivos ficam só para leitura (consultar e baixar, sem enviar novos) por 90 dias; o usuário recebe aviso por e-mail antes da exclusão; ao fim dos 90 dias os arquivos são apagados. Antecedência do e-mail: **[PENDENTE]** (sugestão: 15 e 3 dias antes).
+- Dado o usuário que assina dentro dos 90 dias, então os arquivos voltam ao uso normal sem perda.
+
+**RF-031 Avisos de carona (Must)** — Avisos pendentes que não usam template (garantia, uso do
+cofre, DAS quando há conversa aberta) são anexados ao fim da próxima resposta do bot, dentro da
+janela de 24h; no máximo 1 aviso por resposta e cada aviso uma única vez (controle de avisos
+enviados). Os mesmos avisos aparecem no painel.
+- Dado 2 avisos pendentes, então a resposta leva o mais urgente e o outro vai na resposta seguinte.
+- Dado um aviso já enviado, então ele não se repete no WhatsApp (continua visível no painel).
+
+**RF-032 Dados do MEI: CNPJ e data de abertura (Must)** — Ao criar o perfil MEI (WhatsApp ou
+painel, RF-023), o Nexa pergunta o CNPJ e a data de abertura; as duas aceitam "não sei" e podem
+ser preenchidas depois no painel. CNPJ guardado como texto, sem máscara, no formato alfanumérico
+(12 caracteres A–Z/0–9 + 2 dígitos verificadores), nunca como número. A data de abertura
+alimenta o teto proporcional (RF-014).
+- Dado o CNPJ "12.ABC.345/01DE-35" (formato válido com DV correto), então é aceito e gravado sem máscara.
+- Dado um CNPJ com dígito verificador inválido, então é recusado com mensagem de erro e nada é gravado.
+- Dado "não sei" nas duas perguntas, então o MEI é criado e o painel mostra "Complete os dados do MEI".
+- Dado MEI sem data de abertura, então o teto usa o valor anual cheio e avisa que o proporcional precisa da data.
+
+**Critério de aceite da Entrega 2B:** usuário manda foto de um recibo médico com legenda "pf",
+recebe a confirmação com valor e data, o lançamento aparece no Pessoal com o arquivo anexado e o
+uso do cofre aumenta no painel; um segundo usuário não consegue abrir o arquivo nem pela URL.
+
 ### Entrega 3 — Regras de 2027 (teto, DAS, configuração oficial)
+*Nota v1.4: RF-013 e RF-016 são antecipados para dez/2026–jan/2027 (antes do lançamento), junto
+com a Entrega 2; RF-014 e RF-015 ficam para jan–fev/2027, depois da transferência (RF-012).*
 **RF-013 Tabela de configuração oficial (Must)** — Valores oficiais em tabela com chave, valor,
 início e fim de vigência, fonte (norma/URL) e data de atualização. Leitura para todos; escrita só
 admin/service role. Código nunca tem esses números fixos.
@@ -261,13 +319,14 @@ faixas do IR 2027 = **[PENDENTE]**; componentes do DAS por atividade = derivados
 MEI (sem transferências). Comando `teto`: "Você faturou R$ X de R$ 110.000 em 2027 (Y%). Faltam R$ Z."
 - Dado entradas de R$ 55.000 no MEI em 2027, então mostra 50%.
 - Dado usuário sem perfil MEI, então explica que o teto é do MEI e oferece criar o perfil.
-- Teto proporcional para MEI aberto no meio do ano: Should, **[PENDENTE]** (exige data de abertura).
+- Teto proporcional para MEI aberto no meio do ano: Should; usa a data de abertura do RF-032 (decidido em 15/12/2026). Regra de cálculo do proporcional vem da `config_oficial` **[CONFIRMAR com o contador]**.
 
 **RF-015 Alertas de teto 80% e 100% (Must)** — Disparados no momento do lançamento que cruza o
 limite; cada um uma única vez por ano civil por usuário. Texto informativo + "isto não é
 orientação tributária; fale com seu contador".
 - Dado faturamento de 87.000 e lançamento de 1.000, então envia o alerta de 80% (88.000 ≥ 88.000) uma vez.
 - Dado o alerta de 80% já enviado, quando outra entrada for lançada abaixo de 100%, então não reenvia.
+- Dado que o lançamento que cruza o limite veio do WhatsApp, então o alerta vai na própria resposta (sem template). Dado que veio do painel, então vai por template pago (um dos 2 casos permitidos, §4).
 
 **RF-016 DAS: registro e lembrete mensal (Must)** — `paguei das` registra saída no perfil MEI
 (valor da configuração para a atividade do MEI, editável na confirmação), categoria de impostos, e
@@ -277,6 +336,7 @@ abr/2027 (texto informativo). Dia do envio e atividade do MEI: **[PENDENTE — p
 - Dado o DAS de dezembro marcado como pago, então não recebe lembrete de dezembro.
 - Dado usuário sem perfil MEI, então nunca recebe lembrete de DAS.
 - Dado o usuário que responder "parar lembretes", então para de recebê-los (opt-out obrigatório).
+- Dado que o usuário conversou no período do lembrete (janela de 24h aberta), então o aviso do DAS vai de carona na resposta (RF-031) e o template daquela competência não é enviado.
 
 ### Entrega 4 — Painel web consolidado e IR
 **RF-017 Visão consolidada no painel (Must)** — O painel web mostra filtro por perfil (PF/MEI/PJ/
@@ -287,12 +347,33 @@ validar o acesso de quem se cadastrou pelo WhatsApp e a soma com transferências
 - Dado um usuário cadastrado pelo WhatsApp, quando entrar no painel (método da pergunta 1), então vê os mesmos lançamentos.
 - Dado filtro "MEI", então só aparecem lançamentos do MEI.
 
-**RF-018 Dedutíveis para IR (Should)** — Gastos de saúde e educação no perfil PF ficam marcados
+**RF-018 Dedutíveis para IR (Must desde v1.4)** — Gastos de saúde e educação no perfil PF ficam marcados
 como dedutíveis (automaticamente pela categoria/subcategoria, com possibilidade de desmarcar no
 painel). Comando `ir` e relatório no painel: total por tipo no ano, lista de itens, e aviso
-"informativo; confira limites e comprovantes com seu contador".
+"informativo; confira limites e comprovantes com seu contador". Antes do primeiro gasto de saúde
+marcado, o Nexa pede **consentimento específico para dado de saúde** (dado sensível, LGPD art. 11),
+com data e versão gravadas.
 - Dado 3 gastos de saúde e 1 de educação em PF em 2027, então `ir` mostra os dois totais e a contagem.
 - Dado um gasto de saúde no perfil PJ, então NÃO entra no relatório de IR da PF.
+- Dado que não há consentimento de saúde, então o gasto é lançado sem a marca de dedutível e sem anexo no IR, e o bot pede o consentimento uma única vez.
+- Dado que o consentimento foi revogado, então novas marcas de saúde deixam de ser criadas.
+
+**RF-029 Pasta do IR (Must)** — No painel, por ano: total por tipo (saúde, educação), lista de
+itens e comprovantes do PF (RF-027). Botão "Baixar" gera um PDF-resumo e um zip com os anexos.
+O comando `ir` responde o resumo e o link do painel. Aviso: "informativo; confira limites e
+comprovantes com seu contador". Pronta para a temporada do IRPF (mar–mai/2027).
+- Dado 3 recibos de saúde com anexo em 2027, então o zip traz os 3 arquivos e o PDF soma os 3.
+- Dado um item dedutível sem comprovante, então aparece marcado "sem comprovante".
+- Dado um gasto do MEI ou do PJ, então não entra na Pasta.
+
+**RF-030 Garantias (Should)** — Ao guardar nota de produto acima de R$ 200, ou quando o usuário
+escrever "garantia", o bot pergunta "Tem garantia? 3 meses, 1 ano, outro ou não". A data de fim
+fica no documento. Comando `garantias` lista o que vence nos próximos 60 dias, com link da nota.
+O aviso de vencimento sai a partir de 30 dias antes, só de carona (RF-031) e no painel, **nunca
+por template**.
+- Dado nota de produto de R$ 150 sem a palavra "garantia", então o bot não pergunta.
+- Dado uma garantia que vence em 30 dias, quando o usuário mandar qualquer mensagem, então a resposta inclui o aviso uma única vez.
+- Dado que o usuário não conversa, então o aviso fica só no painel.
 
 ### Entrega 5 — Plano e trial (sem gateway)
 **RF-019 Controle de trial e fundadores (Should)** — Painel admin lista usuários com status,
@@ -303,10 +384,11 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 ### Calendário alvo
 | Quando | O quê |
 |---|---|
-| Dez/2026 | Entregas 1, 1B (painel por perfil), 2 e 3 → beta com 10–20 pessoas |
+| Dez/2026 | Entregas 1, 1B (painel por perfil) e 2 + RF-013 e RF-016 (DAS) antecipados → beta com 10–20 pessoas |
 | Antes do lançamento | Configuração da Meta/WhatsApp e domínio (por último, decisão de 15/12) |
-| Jan/2027 | Lançamento (exige decisão de gateway ou cobrança manual — pergunta 5) |
-| Fev–mar/2027 | Entrega 4 (foco IR) |
+| Jan/2027 | Lançamento (exige decisão de gateway ou cobrança manual — pergunta 5); migração para o Supabase Pro; Entrega 2B (cofre, RF-027/028/031/032) |
+| Jan–fev/2027 | RF-014 e RF-015 (teto e alertas, com proporcional pela data de abertura) |
+| Fev–mar/2027 | Entrega 4 (RF-018 dedutíveis, RF-029 Pasta do IR, RF-030 garantias) |
 | Abr/2027 | Campanha "DAS em dia" (fim da janela do perdão) |
 | Mai–jun/2027 | PJ pequena (Roadmap) |
 
@@ -315,7 +397,11 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 - Gateway, checkout, cobrança recorrente automática, nota fiscal, cupons.
 - Orientação tributária, cálculo de imposto devido, emissão/geração de guia DAS, integração com PGMEI/Receita, declaração de IR.
 - Mais de um perfil do mesmo tipo; contas/carteiras por perfil; orçamento, metas, dívidas e investimentos separados por perfil (seguem como hoje, sem perfil).
-- Leitura de foto/comprovante/PDF pelo WhatsApp.
+- Plano grátis (decidido em 15/12/2026: só trial de 7 dias + plano pago).
+- Template pago da Meta para qualquer aviso além do lembrete do DAS e dos alertas de teto 80%/100%.
+- Calcular imposto, recomendar regime tributário, emitir nota fiscal.
+- Importação de XML de NF-e/NFS-e (o cofre lê foto/PDF).
+- Pacote mensal do contador (alternativa D) e aviso "a regra mudou" (alternativa G): backlog (§13).
 - Usuários compartilhando o mesmo perfil (sócios, contador com acesso).
 - Outro canal (Telegram, SMS) e WhatsApp não oficial.
 - Aquisição: vídeos, anúncios clique-para-WhatsApp, programa de contadores (20–30%), indicação (1 mês grátis) — contexto de negócio, não funcionalidade do MVP.
@@ -330,11 +416,19 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
   pessoais; áudio descartado após transcrição; texto de mensagens não guardado além do lançamento
   (log técnico sem conteúdo financeiro); exclusão de conta disponível (painel já tem `delete_user`).
   Termos e Política precisam citar WhatsApp/Meta e o provedor de transcrição.
+  Desde v1.4: gasto de saúde é **dado sensível** (art. 11) e exige consentimento específico
+  (RF-018); arquivos do cofre ficam em bucket privado, acessíveis só por link temporário, e são
+  apagados junto com a conta; Termos citam que a IA (provedor do `/api/extract`) lê os
+  documentos e que o Nexa não é aconselhamento tributário. Retenção do cofre sem assinatura:
+  só leitura por 90 dias após o fim do trial, aviso por e-mail antes, depois exclusão (RF-028).
 - **Performance:** confirmação de texto em até 5 s p95; áudio em até 15 s p95.
 - **Disponibilidade:** falha no processamento não perde a mensagem silenciosamente: o usuário
   recebe aviso de erro ou a Meta reentrega.
 - **Custos/limites:** monitorar mensalmente uso do Supabase grátis (banco, egress, MAU) e volume
   de mensagens/templates na Meta; alerta ao passar de 80% de qualquer limite.
+  Decisão de 15/12/2026: migrar para o **Supabase Pro** (~US$ 25/mês, 100 GB de armazenamento
+  **[CONFIRMAR]** na tabela vigente) antes da Entrega 2B; o grátis tem ~1 GB no projeto inteiro
+  **[CONFIRMAR]**. Templates pagos só para DAS e teto (§4).
 - **Infra:** Vercel + Supabase grátis. Risco a validar com o arquiteto: o plano Hobby da Vercel
   restringe uso comercial — avaliar antes do lançamento pago.
 - **Idioma/dispositivos:** pt-BR; moeda R$ com vírgula decimal; WhatsApp em qualquer celular;
@@ -348,6 +442,9 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 2. **Ativação:** cria perfil MEI ("criar mei" ou ao lançar "mei ..."), faz o 1º lançamento, recebe confirmação.
 3. **Uso:** lança no dia a dia; pede `resumo`, `teto`; recebe lembrete de DAS; transfere MEI→PF.
 4. **Painel:** entra na web para ver o consolidado e o relatório de IR.
+4b. **Cofre:** manda foto do recibo do dentista → Nexa lança em Saúde (PF), guarda o arquivo e
+   marca para o IR → em março baixa a Pasta do IR com o comprovante. Nota de produto acima de
+   R$ 200 → informa a garantia → recebe o aviso de carona 30 dias antes de vencer.
 5. **Pagamento:** ao fim do trial — **[PENDENTE]** (sem gateway).
 6. **Cancelamento:** **[PENDENTE]** (depende do gateway); exclusão de conta já existe no painel.
 
@@ -361,6 +458,7 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 | CAC | < R$ 60 |
 | Ativação (≥ 5 lançamentos nos 7 dias de trial) | meta [PENDENTE] |
 | Mensagens entendidas sem pergunta (regex+IA) | ≥ 85% (meta proposta) |
+| Usuários que mandam ≥ 1 documento ao cofre no trial | meta [PENDENTE] |
 
 ## 10. Stack e restrições técnicas
 - Decidido: Next.js + Supabase (plano grátis) + Vercel; WhatsApp Cloud API oficial; **adaptar**
@@ -370,6 +468,9 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 - Valor de `transactions.type` para transferência (novo tipo vs. par income/expense marcado): arquiteto-saas/banco-dados.
 - Nome da tabela de perfis, fila/processamento assíncrono do webhook, provedor de IA e de transcrição: arquiteto-saas.
 - O beta atual é por convite (`has_beta_access`); como isso convive com cadastro aberto pelo WhatsApp: pergunta 7.
+- Cofre (Entrega 2B), para arquiteto-saas/banco-dados: download de mídia da Meta, tabela de
+  documentos com RLS, reaproveitar `/api/extract` e o bucket de `receipts`, geração do zip da
+  Pasta do IR, controle de avisos enviados. Rascunho de schema em `docs/analise-2027.md` §4 (não aplicado).
 
 ## 11. Premissas
 1. Cada usuário tem no máximo 1 perfil de cada tipo (até 3 no total).
@@ -380,6 +481,8 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 6. A cota grátis de respostas da Meta informada pelo dono será conferida na tabela de preços vigente antes do lançamento.
 7. Categorias de empresa (RF-026): a lista provisória da Entrega 1B vale para MEI e PJ até o dono responder a pergunta 6; trocar depois não altera lançamentos já gravados.
 8. A última escolha de perfil (RF-021) é salva na conta, não no aparelho, para valer em qualquer dispositivo.
+9. No cofre (RF-027), a IA lança direto e o usuário corrige depois (resposta "Está certo?" ou `apagar último`), sem passo extra de confirmação.
+10. Números da pesquisa de 2027 ainda sem fonte oficial entram na configuração oficial (RF-013) marcados como previsão e seguem [PREVISÃO]/[CONFIRMAR] até a fonte oficial.
 
 ## 12. Perguntas em aberto ([PENDENTE] para o dono)
 1. ~~**Cadastro e e-mail:**~~ DECIDIDO 15/12: link mágico no e-mail (o do convite). — como o usuário do WhatsApp entra depois no painel? (a) pedir e-mail no WhatsApp e mandar link mágico; (b) login por número com código enviado pelo próprio WhatsApp; (c) e-mail só quando ele quiser usar o painel.
@@ -393,9 +496,11 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 
 ## 13. Roadmap pós-MVP
 - Gateway e cobrança recorrente; página de assinatura e cancelamento.
-- Leitura de comprovante/foto pelo WhatsApp.
+- Pacote mensal do contador (alternativa D): link com o mês fechado por perfil.
+- Aviso "a regra mudou" (alternativa G) quando um valor da configuração oficial mudar.
+- Importação de XML de NF-e/NFS-e; "a receber" por competência (PJ do Simples); sócios e dividendos.
 - PJ pequena (mai–jun/2027): categorias próprias, pró-labore, mais de um PJ.
-- Teto proporcional e projeção de faturamento até dezembro.
+- Projeção de faturamento até dezembro (o teto proporcional entrou no escopo pelo RF-032/RF-014).
 - Acesso do contador (somente leitura) e programa de parceiros.
 - Relatório mensal automático por template.
 
@@ -403,6 +508,7 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 | Versão | Data | Mudança |
 |---|---|---|
 | 1.0 | 2026-12-14 | Criação. Nova direção: assistente no WhatsApp com perfis PF/MEI/PJ e alertas de 2027. RF-001 a RF-019. |
+| 1.4 | 2026-12-15 | Dono decidiu (análise 2027): entram o cofre pelo WhatsApp (nova Entrega 2B: RF-027 cofre, RF-028 limite 1 GB pago/100 MB trial e retenção de 90 dias só leitura após o trial, RF-031 avisos de carona, RF-032 CNPJ alfanumérico e data de abertura do MEI ligados ao RF-014), Pasta do IR (RF-029) e garantias (RF-030: nota > R$ 200 ou "garantia", aviso 30 dias antes, sem template). RF-018 vira Must com consentimento de dado de saúde. RF-013/016 antecipados para antes do lançamento; RF-014/015 em jan–fev. Template pago só para DAS e teto 80%/100%. Sem plano grátis. Migração para o Supabase Pro antes da 2B. D e G no backlog. Leitura de foto sai do Fora do escopo. Premissas 9–10. |
 | 1.3 | 2026-12-15 | Dono decidiu o painel por perfil: nova Entrega 1B (antes da Entrega 2) com RF-020 a RF-026 — tela de escolha de perfil, seletor no topo, "Tudo junto" só consulta, criar MEI/PJ no painel, versão de empresa, lançamento no perfil ativo, categorias de empresa provisórias. RF-017 parcialmente antecipado. Meta/WhatsApp e domínio ficam para o fim. Premissas 7–8 e pergunta 8 novas. |
 | 1.2 | 2026-12-15 | Auditoria de segurança: cadastro novo também exige o link no e-mail (ter o código não basta). Retenção LGPD: cadastros abandonados apagados em 48h, ids de mensagem em 7 dias, dados do número apagados com a conta. |
 | 1.1 | 2026-12-15 | Dono decidiu perguntas 1, 3 e 7: link mágico por e-mail, beta vira PF, cadastro só com convite. Aprovado para a Entrega 1. |

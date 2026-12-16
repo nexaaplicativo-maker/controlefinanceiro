@@ -7,6 +7,7 @@ import { Money } from "./ui/Money";
 import { IconeSubcategoria } from "./ui/IconeSubcategoria";
 import { toast } from "./Toast";
 import { getReceiptUrl } from "../lib/receipts";
+import { tituloBase } from "../lib/parcelas";
 
 function ReceiptButton({ stored }: { stored: string }) {
   const [isOpening, setIsOpening] = useState(false);
@@ -60,6 +61,8 @@ interface TransactionRowProps {
   /** "Tudo junto": sem pagar/editar/excluir; a única ação é `onEdit`, que
    *  abre o detalhe com "Abrir no perfil". */
   somenteConsulta?: boolean;
+  /** Parcela ("3/12"), da coluna `installment_info`. Vira selo ao lado do título. */
+  parcela?: string | null;
 }
 
 // Alvo dos botões de ação: compacto com cursor, 44px reais no toque.
@@ -94,7 +97,9 @@ const BOTAO_ACAO =
  * Trocar `group-hover:` por um seletor de classe única mata a revelação com
  * cursor, e o sintoma seria "as ações nunca aparecem no desktop".
  */
-export function TransactionRow({ title, category, amount, visible, type, isPaid, onTogglePaid, onDelete, onEdit, receiptUrl, subcategoria, modoSelecao, selecionado, onToggleSelecao, acoesVisiveis, onAlternarAcoes, etiqueta, somenteConsulta }: TransactionRowProps) {
+export function TransactionRow({ title, category, amount, visible, type, isPaid, onTogglePaid, onDelete, onEdit, receiptUrl, subcategoria, modoSelecao, selecionado, onToggleSelecao, acoesVisiveis, onAlternarAcoes, etiqueta, somenteConsulta, parcela }: TransactionRowProps) {
+  // O título salvo traz "(3/12)" colado; com o selo, a parcela apareceria duas vezes.
+  const tituloVisivel = (parcela ? tituloBase(title) : '') || title || "Sem título";
   const isIncome = type === 'income';
   const idAcoes = useId();
   const botaoRef = useRef<HTMLButtonElement>(null);
@@ -153,9 +158,18 @@ export function TransactionRow({ title, category, amount, visible, type, isPaid,
 
         <div className="flex min-w-0 flex-col">
           {/* O título só trunca; o selo de pendência fica na linha de baixo. */}
-          <h4 className="truncate text-[15px] font-medium leading-snug text-ink">
-            {title || "Sem título"}
-          </h4>
+          {/* Doze parcelas da mesma compra tinham o mesmo título truncado; o
+              selo `shrink-0` fica sempre visível e só o nome trunca. */}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h4 className="truncate text-[15px] font-medium leading-snug text-ink">
+              {tituloVisivel}
+            </h4>
+            {parcela && (
+              <span className="shrink-0 rounded bg-brand/10 px-1.5 py-0.5 text-[11px] font-semibold text-brand tnum">
+                <span className="sr-only">parcela </span>{parcela}
+              </span>
+            )}
+          </div>
           {/* A linha de meta PODE quebrar (`flex-wrap`), e é de propósito: em 360px
               o selo + a categoria não cabem ao lado do valor. Antes quem descia
               era o bloco do valor inteiro — o sintoma relatado de "o valor

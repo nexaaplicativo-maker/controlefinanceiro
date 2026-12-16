@@ -1830,16 +1830,17 @@ export default function Dashboard() {
                 )}
 
                 {subcategoriaFiltro && (
-                  <div className="flex items-center gap-2 -mt-1">
-                    <span className="text-xs text-ink-3">Mostrando apenas</span>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 -mt-1">
+                    <span className="text-xs text-ink-3">Filtrando:</span>
                     <button
                       onClick={() => { setSubcategoriaFiltro(null); setMostrarTodos(false); }}
-                      className="inline-flex items-center gap-1.5 bg-brand/15 text-brand border border-brand/30 px-2.5 py-1 rounded-full text-xs font-medium hover:bg-brand/25 transition-colors cursor-pointer"
+                      aria-label={`Tirar o filtro ${subcategoriaFiltro}`}
+                      className="inline-flex min-w-0 max-w-full items-center gap-1.5 bg-brand/15 text-brand border border-brand/30 px-2.5 py-1 rounded-full text-xs font-medium hover:bg-brand/25 transition-colors cursor-pointer"
                     >
-                      {subcategoriaFiltro}
-                      <X className="w-3 h-3" />
+                      <span className="truncate">{subcategoriaFiltro}</span>
+                      <X aria-hidden className="w-3 h-3 shrink-0" />
                     </button>
-                    <span className="text-xs text-ink-3">
+                    <span className="text-xs text-ink-3 whitespace-nowrap">
                       {listaFiltrada.length} {listaFiltrada.length === 1 ? 'compra' : 'compras'}
                     </span>
                   </div>
@@ -1883,7 +1884,7 @@ export default function Dashboard() {
                       <ul className="flex flex-col gap-0.5">
                         {grupo.itens.map((tx) => (
                           <li key={tx.id}>
-                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} etiqueta={modoPainel === 'todos' ? rotuloDoPerfilDe(tx.perfil_id) : undefined} somenteConsulta={modoPainel === 'todos'} />
+                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} etiqueta={modoPainel === 'todos' ? rotuloDoPerfilDe(tx.perfil_id) : undefined} somenteConsulta={modoPainel === 'todos'} parcela={tx.installment_info} />
                           </li>
                         ))}
                       </ul>

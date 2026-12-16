@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
-import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, KeyRound, MailCheck } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, KeyRound, MailCheck, UserRound } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { GOOGLE_LOGIN_ENABLED } from "../../lib/features";
 import { toast } from "../../components/Toast";
+import { erroDoNome } from "../../lib/nome-conta";
 
 /**
  * O Supabase devolve erro de cadastro em inglês e em tom técnico. Mostrar isso
@@ -83,6 +84,8 @@ function mensagemDeLogin(mensagem: string): string | null {
 
 export default function Login() {
   const [email, setEmail] = useState("");
+  const [nome, setNome] = useState("");
+  const [erroNome, setErroNome] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -98,7 +101,14 @@ export default function Login() {
     setAviso(null);
 
     if (isRegistering) {
-      const { data, error } = await supabase.auth.signUp({ email, password });
+      const erro = erroDoNome(nome);
+      if (erro) { setErroNome(erro); setLoading(false); return; }
+      // Mesmo campo que o cadastro pelo WhatsApp e o Google usam (lib/nome-conta.ts).
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: nome.trim().replace(/\s+/g, ' ') } },
+      });
       setLoading(false);
 
       // O Supabase sinaliza e-mail repetido de DUAS formas, conforme a opção
@@ -345,6 +355,28 @@ export default function Login() {
           </AnimatePresence>
 
           <form onSubmit={handleAuth} className="flex flex-col gap-5 relative z-10">
+            {isRegistering && (
+              <div>
+                <label htmlFor="cadastro-nome" className="text-sm font-medium text-ink-2 mb-2 block">Seu nome</label>
+                <div className="relative">
+                  <UserRound aria-hidden className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-ink-3" />
+                  <input
+                    id="cadastro-nome"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    maxLength={60}
+                    value={nome}
+                    onChange={e => { setNome(e.target.value); setErroNome(null); }}
+                    aria-invalid={!!erroNome}
+                    aria-describedby={erroNome ? "cadastro-nome-erro" : undefined}
+                    className={`w-full bg-black/50 border rounded-field py-3 pl-12 pr-4 text-ink focus:outline-none transition-colors ${erroNome ? 'border-neg focus:border-neg' : 'border-white/10 focus:border-brand'}`}
+                    placeholder="Como quer ser chamado"
+                  />
+                </div>
+                {erroNome && <p id="cadastro-nome-erro" className="mt-1.5 text-xs text-neg">{erroNome}</p>}
+              </div>
+            )}
             <div>
               <label className="text-sm font-medium text-ink-2 mb-2 block">Seu E-mail</label>
               <div className="relative">

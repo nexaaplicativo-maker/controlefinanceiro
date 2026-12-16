@@ -1,6 +1,13 @@
 # Status
 
 ## Em andamento
+- **Nome do usuário na saudação** (16/12/2026), branch `feat/nome-usuario`.
+  Sem SQL: o nome fica em `user_metadata.full_name`, o mesmo campo que o
+  cadastro pelo WhatsApp já gravava e que o Google preenche sozinho. O
+  cadastro por e-mail pede "Seu nome"; os Ajustes ("Perfil financeiro") ganham
+  o campo para editar; a Visão Geral mostra "Bom dia, Higor". Validação em
+  `lib/nome-conta.ts` (reusa `nomeValido` do WhatsApp). 700 testes, `tsc` e
+  lint limpos. Falta: conferência visual na prévia da Vercel.
 - **Rodada 5 de acabamento** (16/12/2026), branch `fix/acabamento-rodada-5`.
   Sem SQL e sem dependência nova. (1) A barra de baixo em `/casais` e `/admin`
   volta para a Visão Geral e abre a tela pedida (`?abrir=`, `lib/barra-navegacao.ts`);
@@ -347,7 +354,7 @@
   variável não foi calculado): "R$ 11.954,00" mede 228px e cabe raspando só em
   peso 400; "R$ 100.000,00" mede 252px e "-R$ 100.000,00" 269px, ambos acima do
   limite em qualquer cenário. Medir com 6 dígitos e com valor negativo.
-- **Coletar o nome do usuário — pré-requisito para a saudação mostrar nome.**
+- **FECHADA em 16/12/2026** (branch `feat/nome-usuario`): o nome fica na conta de login (`user_metadata.full_name`, `lib/nome-conta.ts`), sem SQL; vem do WhatsApp, do Google, do cadastro por e-mail e dos Ajustes. Texto original: **Coletar o nome do usuário — pré-requisito para a saudação mostrar nome.**
   Hoje o nome não existe em lugar nenhum: o `signUp` não manda `options.data`
   (`app/login/page.tsx`), o `handle_new_user` grava só `id` e `role`,
   `profiles` não tem coluna de nome e nem o `WelcomeModal` nem o

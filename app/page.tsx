@@ -68,6 +68,7 @@ import { moverNaMeta } from "../lib/aporte-meta";
 import { hojeEmSaoPaulo, rotuloDoDia } from "../lib/data";
 import { agruparPorDia } from "../lib/lancamentos";
 import { primeiroNome, saudacao } from "../lib/saudacao";
+import { nomeDaConta } from "../lib/nome-conta";
 import { abrirFeedback, ROTULO_FEEDBACK } from "../components/FeedbackWidget";
 import { ResumoOndeFoi } from "../components/ResumoOndeFoi";
 import { JornadaCard } from "../components/JornadaCard";
@@ -261,23 +262,11 @@ export default function Dashboard() {
   const [profile, setProfile] = useState<FinancialProfile | null>(null);
 
   /**
-   * Nome do usuário para a saudação do cabeçalho.
-   *
-   * HOJE É SEMPRE NULO, DE PROPÓSITO. O app não coleta nome em lugar nenhum:
-   * o cadastro não manda `options.data`, então `user_metadata` nasce vazio; o
-   * `handle_new_user` grava só `id` e `role`; nem o `WelcomeModal` nem o
-   * `ProfileSettingsModal` perguntam. Não existe coluna de nome em `profiles`,
-   * e nenhum nome de coluna foi presumido aqui — inventar um faria a tela
-   * depender de algo que o banco não tem.
-   *
-   * PONTO DE LIGAÇÃO: quando o nome passar a ser coletado, basta trocar este
-   * `null` pelo campo do perfil. A consulta é `select('*')` (ver
-   * `carregarPainel`), então a coluna nova chega sozinha, sem mexer na busca.
-   *
-   * Enquanto for nulo, o cabeçalho mostra só a saudação ("Bom dia") — melhor
-   * que o pedaço do e-mail antes do @, que não é nome de ninguém.
+   * Nome do usuário para a saudação do cabeçalho, lido da conta de login
+   * (`user_metadata`, ver `lib/nome-conta.ts`). Sem nome, o cabeçalho mostra
+   * só "Bom dia", nunca o pedaço do e-mail antes do @.
    */
-  const nomeDoPerfil: string | null = null;
+  const [nomeDoPerfil, setNomeDoPerfil] = useState<string | null>(null);
   /** `''` quando não há nome — e aí a saudação aparece sozinha. */
   const nomeParaSaudacao = primeiroNome(nomeDoPerfil);
 
@@ -475,6 +464,7 @@ export default function Dashboard() {
       if (!session) { window.location.href = '/login'; return; }
       setUserEmail(session.user.email || "");
       setUserId(session.user.id);
+      setNomeDoPerfil(nomeDaConta(session.user.user_metadata));
 
       const [profileResponse, txResponse, walletsResponse, goalsResponse, positionsResponse, debtsResponse, perfisResponse] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', session.user.id).single(),
@@ -2059,6 +2049,8 @@ export default function Dashboard() {
           onClose={() => setIsProfileSettingsOpen(false)}
           profile={profile}
           userId={userId}
+          nome={nomeDoPerfil}
+          onNomeSalvo={setNomeDoPerfil}
           onSave={refreshProfile}
         />
       )}

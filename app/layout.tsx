@@ -6,6 +6,7 @@ import { ConfirmDialogContainer } from "../components/ConfirmDialog";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { ChromeDoApp } from "../components/ChromeDoApp";
 import { RegistraServiceWorker } from "../components/RegistraServiceWorker";
+import { MovimentoReduzido } from "../components/MovimentoReduzido";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -41,12 +42,14 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <body className={`${inter.className} bg-canvas text-ink antialiased selection:bg-brand/25 px-safe`}>
-        <ErrorBoundary>{children}</ErrorBoundary>
-        {/* Aviso e confirmação ficam no raiz: a tela de login também mostra
-            erro de senha. O resto da moldura só existe para quem entrou. */}
-        <ToastContainer />
-        <ConfirmDialogContainer />
-        <ChromeDoApp />
+        <MovimentoReduzido>
+          <ErrorBoundary>{children}</ErrorBoundary>
+          {/* Aviso e confirmação ficam no raiz: a tela de login também mostra
+              erro de senha. O resto da moldura só existe para quem entrou. */}
+          <ToastContainer />
+          <ConfirmDialogContainer />
+          <ChromeDoApp />
+        </MovimentoReduzido>
         {/* Fora do ChromeDoApp de proposito: o service worker precisa valer
             tambem nas rotas publicas. Ver o comentario no componente. */}
         <RegistraServiceWorker />

@@ -158,7 +158,7 @@ async function mensagemDeUsuario(db: SupabaseClient, userId: string, msg: Mensag
   if (isSummaryCommand(msg.text)) {
     const { data: txs } = await db
       .from('transactions')
-      .select('amount, type')
+      .select('amount, type, transferencia_id')
       .eq('user_id', userId)
       .gte('date', `${mesAtual()}-01`);
     await sendWhatsApp(msg.from, buildMonthSummary(txs || []));

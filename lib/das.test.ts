@@ -6,6 +6,10 @@ import {
   avisoDas,
   statusJanelaPerdao,
   parseComandoDas,
+  competenciasRecentes,
+  msgDasSugestao,
+  msgDasRegistrado,
+  msgDasJaPago,
 } from './das';
 
 describe('competência e vencimento', () => {
@@ -64,5 +68,27 @@ describe('parseComandoDas', () => {
     expect(parseComandoDas('paguei 50 das compras')).toBeNull();
     expect(parseComandoDas('paguei das compras')).toBeNull();
     expect(parseComandoDas('pj paguei das')).toBeNull();
+  });
+});
+
+describe('competenciasRecentes', () => {
+  it('lista da que vence agora para trás, atravessando o ano', () => {
+    expect(competenciasRecentes('2027-01-10', 3)).toEqual(['2026-12-01', '2026-11-01', '2026-10-01']);
+  });
+});
+
+describe('mensagens do DAS no WhatsApp', () => {
+  it('sugestão pede a confirmação com o valor', () => {
+    expect(msgDasSugestao('2026-11-01', 'R$ 93,05', false)).toBe('O DAS de nov/26 deve ser R$ 93,05. Para registrar, mande: paguei das 93,05');
+  });
+  it('"não sei" avisa para conferir', () => {
+    expect(msgDasSugestao('2026-11-01', 'R$ 93,05', true)).toContain('Confira no app MEI');
+  });
+  it('sem sugestão, pede o valor', () => {
+    expect(msgDasSugestao('2026-11-01', null, false)).toBe('Qual foi o valor do DAS de nov/26? Mande assim: paguei das 86,05');
+  });
+  it('registrado e já pago', () => {
+    expect(msgDasRegistrado('2026-11-01', 'R$ 93,05')).toContain('DAS de nov/26 (R$ 93,05) lançado no MEI');
+    expect(msgDasJaPago('2026-12-01')).toBe('O DAS de dez/26 já está marcado como pago.');
   });
 });

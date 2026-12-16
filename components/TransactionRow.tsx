@@ -63,6 +63,8 @@ interface TransactionRowProps {
   somenteConsulta?: boolean;
   /** Parcela ("3/12"), da coluna `installment_info`. Vira selo ao lado do título. */
   parcela?: string | null;
+  /** Perna de transferência entre perfis (RF-012). */
+  transferencia?: boolean;
 }
 
 // Alvo dos botões de ação: compacto com cursor, 44px reais no toque.
@@ -97,7 +99,7 @@ const BOTAO_ACAO =
  * Trocar `group-hover:` por um seletor de classe única mata a revelação com
  * cursor, e o sintoma seria "as ações nunca aparecem no desktop".
  */
-export function TransactionRow({ title, category, amount, visible, type, isPaid, onTogglePaid, onDelete, onEdit, receiptUrl, subcategoria, modoSelecao, selecionado, onToggleSelecao, acoesVisiveis, onAlternarAcoes, etiqueta, somenteConsulta, parcela }: TransactionRowProps) {
+export function TransactionRow({ title, category, amount, visible, type, isPaid, onTogglePaid, onDelete, onEdit, receiptUrl, subcategoria, modoSelecao, selecionado, onToggleSelecao, acoesVisiveis, onAlternarAcoes, etiqueta, somenteConsulta, parcela, transferencia }: TransactionRowProps) {
   // O título salvo traz "(3/12)" colado; com o selo, a parcela apareceria duas vezes.
   const tituloVisivel = (parcela ? tituloBase(title) : '') || title || "Sem título";
   const isIncome = type === 'income';
@@ -153,7 +155,7 @@ export function TransactionRow({ title, category, amount, visible, type, isPaid,
             valor, à direita. Trinta setas iguais numa fatura não ajudam a
             achar nada; um carrinho e um carro, sim. */}
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/5 text-ink-2 xs:h-10 xs:w-10">
-          <IconeSubcategoria subcategoria={subcategoria} categoria={category} ehReceita={isIncome} />
+          <IconeSubcategoria subcategoria={subcategoria} categoria={category} ehReceita={isIncome} transferencia={transferencia} />
         </div>
 
         <div className="flex min-w-0 flex-col">

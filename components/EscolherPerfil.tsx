@@ -8,6 +8,9 @@ import { useModalA11y } from "../hooks/use-modal-a11y";
 import { IconePerfil } from "./SeletorPerfil";
 import { ordenarPerfis, rotuloPerfil, rotuloTipo, tiposQueFaltam, TODOS, type PerfilPainel } from "../lib/perfil-ativo";
 import type { TipoPerfil } from "../lib/whatsapp-lancamento";
+import { ROTULO_ATIVIDADE, type AtividadeMei } from "../lib/config-oficial";
+
+const ATIVIDADES: AtividadeMei[] = ["servico", "comercio", "ambos", "nao_sei"];
 
 /**
  * "Em qual perfil você quer entrar?" (RF-020) e criação de MEI/PJ (RF-023).
@@ -31,6 +34,8 @@ export function EscolherPerfil({
 }) {
   const [criando, setCriando] = useState<TipoPerfil | null>(null);
   const [nome, setNome] = useState("");
+  const [atividade, setAtividade] = useState<AtividadeMei | null>(null);
+  const [erroAtividade, setErroAtividade] = useState(false);
   const [salvando, setSalvando] = useState(false);
   // Fechar no meio do "Criar perfil" deixaria a resposta trocar o perfil
   // depois, sem a pessoa esperar: enquanto salva, não fecha.
@@ -42,13 +47,14 @@ export function EscolherPerfil({
   async function criar(e: React.FormEvent) {
     e.preventDefault();
     if (!criando) return;
+    if (criando === "mei" && !atividade) { setErroAtividade(true); return; }
     setSalvando(true);
     try {
       const { data } = await supabase.auth.getSession();
       const res = await fetch("/api/perfis", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` },
-        body: JSON.stringify({ tipo: criando, nome }),
+        body: JSON.stringify({ tipo: criando, nome, atividade: criando === "mei" ? atividade : undefined }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.perfil) throw new Error(body.error || "Não consegui criar o perfil agora.");
@@ -60,6 +66,7 @@ export function EscolherPerfil({
       );
       setCriando(null);
       setNome("");
+      setAtividade(null);
       onCriado(body.perfil as PerfilPainel);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Não consegui criar o perfil agora.", "error");
@@ -127,10 +134,37 @@ export function EscolherPerfil({
                     className="w-full rounded-field border border-white/10 bg-black/50 px-4 py-3 text-ink focus:border-brand focus:outline-none"
                   />
                 </label>
+                {criando === "mei" && (
+                  <fieldset aria-describedby={erroAtividade ? "atividade-mei-erro" : "atividade-mei-ajuda"}>
+                    <legend className="mb-1 text-sm text-ink-2">O que o MEI faz?</legend>
+                    <p id="atividade-mei-ajuda" className="mb-2 text-xs text-ink-3">Serve para sugerir o valor do DAS. Dá para mudar depois.</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {ATIVIDADES.map((a) => (
+                        <label
+                          key={a}
+                          className={`flex min-h-11 cursor-pointer items-center justify-center rounded-field border px-3 text-center text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand ${
+                            atividade === a ? "border-brand bg-brand/15 text-ink" : "border-line bg-white/5 text-ink-2 hover:text-ink"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="atividade-mei"
+                            value={a}
+                            checked={atividade === a}
+                            onChange={() => { setAtividade(a); setErroAtividade(false); }}
+                            className="sr-only"
+                          />
+                          {ROTULO_ATIVIDADE[a]}
+                        </label>
+                      ))}
+                    </div>
+                    {erroAtividade && <p id="atividade-mei-erro" className="mt-1.5 text-xs text-neg">Escolha uma opção. Se não souber, toque em &ldquo;Não sei&rdquo;.</p>}
+                  </fieldset>
+                )}
                 <div className="flex gap-3">
                   <button
                     type="button"
-                    onClick={() => { setCriando(null); setNome(""); }}
+                    onClick={() => { setCriando(null); setNome(""); setAtividade(null); setErroAtividade(false); }}
                     className="flex-1 rounded-field border border-line py-3 text-sm font-medium text-ink-2 hover:text-ink cursor-pointer"
                   >
                     Cancelar

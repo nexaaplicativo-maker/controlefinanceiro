@@ -9,12 +9,15 @@
  * perfil financeiro de 5 estágios.
  */
 import type { TipoPerfil } from './whatsapp-lancamento';
+import type { AtividadeMei } from './config-oficial';
 
 export interface PerfilPainel {
   id: string;
   tipo: TipoPerfil;
   is_padrao: boolean;
   nome?: string | null;
+  /** Só MEI (RF-016): define o valor sugerido do DAS. */
+  atividade_mei?: AtividadeMei | null;
 }
 
 /** Id de um perfil, ou 'todos' para a visão consolidada (só consulta). */

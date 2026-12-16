@@ -85,3 +85,25 @@ export function parseComandoDas(texto: string): ComandoDas | null {
   const centavos = parseValorBR(m[1].replace(/[.,]+$/, ''));
   return centavos === null ? null : { centavos };
 }
+
+/** Competências para marcar como pagas: a que vence agora e as `n - 1` anteriores, da mais nova à mais velha. */
+export function competenciasRecentes(hoje: string, n = 6): string[] {
+  const atual = competenciaPadrao(hoje);
+  return Array.from({ length: n }, (_, i) => somarMes(atual, -i));
+}
+
+/** Sem valor digitado: mostra a sugestão e pede a confirmação com o valor (editável). */
+export function msgDasSugestao(competencia: string, valorFormatado: string | null, conferir: boolean): string {
+  const rot = rotuloCompetencia(competencia);
+  if (!valorFormatado) return `Qual foi o valor do DAS de ${rot}? Mande assim: paguei das 86,05`;
+  const extra = conferir ? ' Confira no app MEI: sem a atividade do MEI, usei o valor de comércio e serviço.' : '';
+  return `O DAS de ${rot} deve ser ${valorFormatado}.${extra} Para registrar, mande: paguei das ${valorFormatado.replace(/^R\$\s*/, '')}`;
+}
+
+export function msgDasRegistrado(competencia: string, valorFormatado: string): string {
+  return `✅ DAS de ${rotuloCompetencia(competencia)} (${valorFormatado}) lançado no MEI e marcado como pago. Informativo; confira com seu contador.`;
+}
+
+export function msgDasJaPago(competencia: string): string {
+  return `O DAS de ${rotuloCompetencia(competencia)} já está marcado como pago.`;
+}

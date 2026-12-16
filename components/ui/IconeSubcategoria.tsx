@@ -29,7 +29,7 @@
 import {
   ShoppingCart, UtensilsCrossed, Bus, Fuel, Home, HeartPulse, GraduationCap,
   Repeat, Gamepad2, Shirt, Sparkles, PawPrint, Plane, Wrench, Receipt,
-  TrendingUp, FileText, ShoppingBag, CreditCard, PiggyBank, Banknote, Tag,
+  TrendingUp, FileText, ShoppingBag, CreditCard, PiggyBank, Banknote, Tag, ArrowLeftRight,
 } from 'lucide-react';
 import { normalizarSubcategoria } from '../../lib/subcategorias';
 
@@ -65,13 +65,17 @@ export function IconeSubcategoria({
   subcategoria,
   categoria,
   ehReceita = false,
+  transferencia = false,
   className = 'h-[18px] w-[18px]',
 }: {
   subcategoria?: string | null;
   categoria?: string | null;
   ehReceita?: boolean;
+  /** Perna de transferência entre perfis (RF-012): nem receita nem gasto. */
+  transferencia?: boolean;
   className?: string;
 }) {
+  if (transferencia) return <ArrowLeftRight className={className} />;
   // Receita não tem "onde foi gasto": o dinheiro entrou, não saiu.
   if (ehReceita) return <TrendingUp className={className} />;
 

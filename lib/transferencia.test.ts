@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseTransferencia, MSG_TRANSFERENCIA_MESMO_PERFIL } from './transferencia';
+import { parseTransferencia, MSG_TRANSFERENCIA_MESMO_PERFIL, msgTransferenciaRegistrada, msgPerfilFaltando } from './transferencia';
 
 describe('parseTransferencia', () => {
   it('lê "transferi valor origem destino"', () => {
@@ -31,5 +31,16 @@ describe('parseTransferencia', () => {
     expect(parseTransferencia('tirei 50 do caixa')).toBeNull();
     expect(parseTransferencia('gastei 50 mercado')).toBeNull();
     expect(parseTransferencia('transferi 1000 para a maria')).toBeNull();
+  });
+});
+
+describe('mensagens da transferência', () => {
+  const fmt = (v: number) => `R$ ${v.toFixed(2)}`;
+  it('confirma com os nomes dos perfis', () => {
+    expect(msgTransferenciaRegistrada({ origem: 'pj', destino: 'pf', centavos: 100000 }, fmt))
+      .toBe('🔁 Transferência de R$ 1000.00 do PJ para o Pessoal registrada. Não conta como faturamento nem como gasto.');
+  });
+  it('perfil faltando aponta o painel', () => {
+    expect(msgPerfilFaltando('mei', 'https://app')).toBe('Você ainda não tem o perfil MEI. Crie no painel (https://app) e mande de novo.');
   });
 });

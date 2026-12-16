@@ -62,7 +62,7 @@ export function ResumoPerfil({
           </div>
         )}
         {perfilAtivo?.tipo === "mei" && (
-          <p className="mt-4 text-xs text-ink-3">Em breve: termômetro do teto do MEI e lembrete do DAS.</p>
+          <p className="mt-4 text-xs text-ink-3">Em breve: termômetro do teto do MEI.</p>
         )}
       </Card>
     );

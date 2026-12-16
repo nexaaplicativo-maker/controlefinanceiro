@@ -48,3 +48,15 @@ export function parseTransferencia(texto: string): ResultadoTransferencia {
   }
   return { origem, destino, centavos };
 }
+
+const NOME: Record<TipoPerfil, string> = { pf: 'Pessoal', mei: 'MEI', pj: 'PJ' };
+
+/** "🔁 Transferência de R$ 1.000,00 do PJ para o Pessoal registrada." */
+export function msgTransferenciaRegistrada(t: TransferenciaLida, formatar: (v: number) => string): string {
+  return `🔁 Transferência de ${formatar(t.centavos / 100)} do ${NOME[t.origem]} para o ${NOME[t.destino]} registrada. Não conta como faturamento nem como gasto.`;
+}
+
+/** Perfil citado que a pessoa ainda não tem. */
+export function msgPerfilFaltando(tipo: TipoPerfil, url: string): string {
+  return `Você ainda não tem o perfil ${NOME[tipo]}. Crie no painel (${url}) e mande de novo.`;
+}

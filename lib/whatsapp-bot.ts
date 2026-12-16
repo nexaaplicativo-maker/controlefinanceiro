@@ -17,6 +17,11 @@ import {
   type TipoPerfil,
 } from './whatsapp-lancamento';
 import { resolvePerfil, type PerfilLike } from './perfis';
+import { formatMoney } from './format';
+import { dataSP } from './whatsapp-lancamento';
+import { parseTransferencia, msgTransferenciaRegistrada, msgPerfilFaltando } from './transferencia';
+import { parseComandoDas, competenciaPadrao, rotuloCompetencia, msgDasSugestao, msgDasRegistrado, msgDasJaPago } from './das';
+import { valorDasSugerido, type AtividadeMei, type LinhaConfig } from './config-oficial';
 import {
   proximoPasso,
   aplicarConvite,
@@ -165,6 +170,19 @@ async function mensagemDeUsuario(db: SupabaseClient, userId: string, msg: Mensag
     return;
   }
 
+  // Transferência e DAS vêm antes do lançamento comum: "tirei 500 do mei" e
+  // "paguei das" também casariam com o formato de lançamento.
+  const transf = parseTransferencia(msg.text);
+  if (transf) {
+    await transferir(db, userId, msg, transf);
+    return;
+  }
+  const das = parseComandoDas(msg.text);
+  if (das) {
+    await pagarDas(db, userId, msg, das.centavos);
+    return;
+  }
+
   const lido = parseLancamento(msg.text);
   if (!lido) {
     await sendWhatsApp(msg.from, MSG_AJUDA);
@@ -192,6 +210,106 @@ async function mensagemDeUsuario(db: SupabaseClient, userId: string, msg: Mensag
     return;
   }
   await gravarLancamento(db, msg.from, userId, r.perfil, lido, msg.messageId, msg.timestamp);
+}
+
+/** Valor em texto para o WhatsApp: espaço comum no lugar do não separável. */
+const reais = (v: number) => formatMoney(v).replace(/\u00a0/g, ' ');
+
+async function transferir(db: SupabaseClient, userId: string, msg: MensagemRecebida, t: ReturnType<typeof parseTransferencia>) {
+  if (!t) return;
+  if ('erro' in t) {
+    await sendWhatsApp(msg.from, t.erro);
+    return;
+  }
+  const { data: perfis } = await db.from('perfis').select('id, tipo').eq('user_id', userId);
+  const achar = (tipo: TipoPerfil) => (perfis || []).find((p) => p.tipo === tipo)?.id as string | undefined;
+  const origem = achar(t.origem);
+  const destino = achar(t.destino);
+  const faltando = !origem ? t.origem : !destino ? t.destino : null;
+  if (faltando) {
+    await sendWhatsApp(msg.from, msgPerfilFaltando(faltando, appUrl()));
+    return;
+  }
+  const { error } = await db.rpc('criar_transferencia', {
+    p_user_id: userId,
+    p_origem: origem,
+    p_destino: destino,
+    p_valor: t.centavos / 100,
+    p_data: dataSP(msg.timestamp),
+    p_source: 'whatsapp',
+    p_external_id: `wa:${msg.messageId}`,
+  });
+  if (error) {
+    console.error('whatsapp transferência falhou, código', error.code);
+    await sendWhatsApp(msg.from, MSG_ERRO_GRAVAR);
+    return;
+  }
+  await sendWhatsApp(msg.from, msgTransferenciaRegistrada(t, reais));
+}
+
+/**
+ * "paguei das" (RF-016). Sem valor, só responde a sugestão e pede a
+ * confirmação com o valor — assim ele é editável sem guardar conversa. Com
+ * valor, lança em "Impostos e DAS" no MEI e marca a competência.
+ */
+async function pagarDas(db: SupabaseClient, userId: string, msg: MensagemRecebida, centavos: number | null) {
+  const { data: mei } = await db.from('perfis').select('id, atividade_mei').eq('user_id', userId).eq('tipo', 'mei').maybeSingle();
+  if (!mei) {
+    await sendWhatsApp(msg.from, msgPerfilFaltando('mei', appUrl()));
+    return;
+  }
+  const competencia = competenciaPadrao(dataSP(msg.timestamp));
+  const { data: jaPago } = await db.from('das_pagamentos').select('id').eq('perfil_id', mei.id).eq('competencia', competencia).maybeSingle();
+  if (jaPago) {
+    await sendWhatsApp(msg.from, msgDasJaPago(competencia));
+    return;
+  }
+
+  if (centavos === null) {
+    const { data: cfg } = await db.from('config_oficial').select('chave, valor, vigencia_inicio, vigencia_fim, previsao');
+    const s = valorDasSugerido((mei.atividade_mei as AtividadeMei | null) ?? null, competencia, (cfg || []) as LinhaConfig[]);
+    await sendWhatsApp(msg.from, msgDasSugestao(competencia, s ? reais(s.valor) : null, s?.conferir ?? false));
+    return;
+  }
+
+  const { data: tx, error } = await db
+    .from('transactions')
+    .insert({
+      user_id: userId,
+      perfil_id: mei.id,
+      external_id: `wa:${msg.messageId}`,
+      source: 'whatsapp',
+      title: `DAS ${rotuloCompetencia(competencia)}`,
+      amount: centavos / 100,
+      type: 'expense',
+      category: 'Impostos e DAS',
+      date: dataSP(msg.timestamp),
+      is_paid: true,
+    })
+    .select('id')
+    .single();
+  if (error || !tx) {
+    // 23505: a mesma mensagem já foi gravada (reentrega da Meta).
+    if (error?.code !== '23505') {
+      console.error('whatsapp DAS falhou, código', error?.code);
+      await sendWhatsApp(msg.from, MSG_ERRO_GRAVAR);
+    }
+    return;
+  }
+  const { error: erroMarca } = await db.from('das_pagamentos').insert({
+    user_id: userId,
+    perfil_id: mei.id,
+    competencia,
+    transaction_id: tx.id,
+    valor: centavos / 100,
+  });
+  if (erroMarca) {
+    await db.from('transactions').delete().eq('id', tx.id).eq('user_id', userId);
+    console.error('whatsapp DAS marcação falhou, código', erroMarca.code);
+    await sendWhatsApp(msg.from, erroMarca.code === '23505' ? msgDasJaPago(competencia) : MSG_ERRO_GRAVAR);
+    return;
+  }
+  await sendWhatsApp(msg.from, msgDasRegistrado(competencia, reais(centavos / 100)));
 }
 
 async function gravarLancamento(

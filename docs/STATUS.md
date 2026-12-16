@@ -1,6 +1,17 @@
 # Status
 
 ## Em andamento
+- **Rodada 5 de acabamento** (16/12/2026), branch `fix/acabamento-rodada-5`.
+  Sem SQL e sem dependência nova. (1) A barra de baixo em `/casais` e `/admin`
+  volta para a Visão Geral e abre a tela pedida (`?abrir=`, `lib/barra-navegacao.ts`);
+  Cartões fora do Pessoal mostra aviso. (2) O valor grande do "Quanto sobra"
+  desce de 40px para 34px (6 dígitos ou negativo) e 28px (milhões), em vez de
+  cortar os centavos (`lib/tamanho-valor.ts`). (3) A parcela "3/12" virou selo
+  ao lado do título na lista, que mostra o título sem o "(3/12)" colado.
+  (4) A faixa do filtro quebra a linha e o chip trunca em 360px ("Filtrando:").
+  (5) `prefers-reduced-motion` no app inteiro: `MotionConfig reducedMotion="user"`
+  no layout e regra global em `globals.css`. 693 testes (684 -> 693), `tsc` e
+  lint limpos. Falta: conferência visual na prévia da Vercel.
 - **Entregas 1 e 1B em produção desde 15/12/2026** (PR #11 e PR #12, commit
   `5eb8685`; branches apagadas). Entrega 1 (RF-001 a RF-007): cadastro e
   lançamentos pelo WhatsApp, multiusuário. Entrega 1B (RF-020 a RF-026): escolha
@@ -19,8 +30,7 @@
   cruzamento da pesquisa do dono (CBS/IBS, MEI, Simples, IRPF, notas) com o
   app. Proposta de cofre de documentos pelo WhatsApp, garantias, pasta do IR e
   pacote do contador, com rascunho de schema e perguntas para o contador.
-  **Nada entrou no PRD ainda:** aguarda a decisão do dono; depois, o
-  gerente-produto.
+  **Decidido em 15/12/2026:** PRD v1.4 (cofre, Pasta do IR, garantias), PR #14.
 - **Open Finance (Pluggy) + avisos no WhatsApp — uso pessoal do dono**, PR #10
   juntado na `main` (`e0fb682`, 14/12/2026). Só leitura: nada movimenta
   dinheiro. Cada entrada/saída do banco vira lançamento (`source='openfinance'`,
@@ -43,8 +53,7 @@
   `getProximoPasso` (42 testes novos: 501 -> 543). `PillarCard` e
   `ReserveWidget` deixaram de existir. **`app/page.tsx`: 2.154 -> 1.857
   linhas** (-297), mesmo com a tela ganhando blocos, porque todo bloco novo
-  nasceu em `components/`. Falta: conferência visual por largura (ver
-  Pendências), que depende de navegador. Commitada na branch, **sem push**.
+  nasceu em `components/`. Juntada na `main` pelo PR #9 (`b12a8a9`).
 - **Rodada 1 de melhorias visuais da "Visão Geral"**, branch
   `design/visao-geral-rodada-1` (saiu da `main`, `7e6a548`). Quatro itens, sem
   tocar em cálculo, regra de negócio ou texto explicativo e sem nenhum SQL:
@@ -61,8 +70,7 @@
   passando (477 antes + 13 da implementação + 6 do QA).
   **Conferência visual concluída pelo dono em 20/11/2026**, em janela anônima
   em `localhost:3000`: os três ajustes pós-conferência (A, B e C) aprovados em
-  390px, 320px e desktop, sem erro de hidratação. Commitada na branch, **sem
-  merge**.
+  390px, 320px e desktop, sem erro de hidratação. Juntada na `main` pelo PR #6 (`dec0f6f`).
   QA automático concluído em 20/11/2026: nenhum reprovado. Fica provado por
   execução que os cinco números da faixa de resumo (Capacidade de Poupança,
   Renda Líquida, Custos Fixos, Cartões & Variáveis, Saldo em conta) e as
@@ -78,7 +86,7 @@
   QA concluídos: nenhum achado Crítico ou Alto, 4 achados da revisão (3
   corrigidos, 1 pré-existente em pendência), 477 testes passando, `tsc` e lint
   limpos. Teste manual **parcial**, por decisão do dono (ver Decisões).
-  Commitada na branch, **sem push**. Falta: PR e deploy.
+  Juntada na `main` pelo PR #5 (`7e6a548`).
 
 ## Decisões
 - 21/11/2026 **Rodada 4, FECHADA: o número grande do "Quanto sobra" desconta
@@ -326,7 +334,7 @@
   plano aprovado, mas não podem coexistir como regra — o preenchimento do
   "Próximo passo" também é uma proporção reserva ÷ alvo. Nenhum comportamento
   foi mudado; falta o dono escolher uma política.
-- **Rodada 4, PARCIALMENTE CONFERIDO: o herói a `text-[40px] font-extrabold`**
+- **FECHADA na rodada 5** (16/12/2026). Texto original: **Rodada 4, PARCIALMENTE CONFERIDO: o herói a `text-[40px] font-extrabold`**
   sem plano B. Conferido em Android real pela prévia da Vercel (21/11/2026): com
   o valor da conta do dono **não há corte nos centavos**. Falta conferir os dois
   casos que a estimativa aponta como acima do limite: **valor de 6 dígitos e
@@ -364,11 +372,11 @@
   fechável). Em `/casais` e `/admin`, a fileira do `<nav>` em 360/768/1024px e
   em 1368px. O roteiro completo de 20 passos está no relatório de QA desta
   rodada.
-- Barra de seleção múltipla da lista de lançamentos (`sticky bottom-2 z-10`,
+- **FECHADA:** a barra já sobe acima da BottomNav no celular (`bottom-[calc(7rem+…)]`). Texto original: Barra de seleção múltipla da lista de lançamentos (`sticky bottom-2 z-10`,
   `app/page.tsx`) fica **atrás** da barra inferior de 80px no celular: o botão
   "Apagar" nasce coberto. Encontrado na rodada 1 e deixado de fora de
   propósito — é da lista de lançamentos, não da faixa de resumo.
-- Os quatro itens da barra inferior (Início, Cartões, Gráficos, Ajustes) só
+- **FECHADA na rodada 5** (16/12/2026). Texto original: Os quatro itens da barra inferior (Início, Cartões, Gráficos, Ajustes) só
   funcionam em `/`: em `/casais` e `/admin` eles disparam `openModal` e ninguém
   escuta. O `+` foi escondido nessas rotas na rodada 1; os outros quatro não.
 - **A conferir no Android com a IA ligada: corrida de histórico no
@@ -384,7 +392,7 @@
   conserto é despachar o `openModal` só depois da folha fechar
   (`requestAnimationFrame` ou `onExitComplete`). Hoje não afeta produção: com a
   IA desligada o `+` abre o lançamento direto, sem folha.
-- **`prefers-reduced-motion` quase não existe no projeto.** A rodada 2 da lista
+- **FECHADA na rodada 5** (16/12/2026). Texto original: **`prefers-reduced-motion` quase não existe no projeto.** A rodada 2 da lista
   de lançamentos trouxe a primeira ocorrência (`motion-reduce:transition-none`
   na revelação das ações em `components/TransactionRow.tsx`); o resto do app
   segue sem tratamento, nem em CSS nem como `MotionConfig`. Pré-existente. Uma
@@ -399,7 +407,7 @@
   abaixo de 360px, o bloco do valor ocupa a linha inteira e o grupo de ações
   reservado cai numa terceira linha vazia (~40px). Os dois ficaram por decisão:
   o conserto cobraria apertar o valor contra o texto em tela estreita.
-- **Ideia futura: número da parcela fora do título** (anotada em 20/11/2026,
+- **FECHADA na rodada 5** (16/12/2026). Texto original: **Ideia futura: número da parcela fora do título** (anotada em 20/11/2026,
   depois do teste em Android real). Hoje o `TransactionModal` cola `(3/12)` no
   fim do `title` (`components/TransactionModal.tsx:190`), e na lista o título
   trunca com reticências — então doze parcelas da mesma compra ficam com o
@@ -413,7 +421,7 @@
   ao fazer: o título continua carregando o `(3/12)` colado, então sem usar o
   `tituloBase()` de `lib/parcelas.ts` (o mesmo que o `AiUploadModal` já usa) a
   informação apareceria duas vezes.
-- **Melhoria futura: a linha do filtro ativo aperta em ~360px** (anotada em
+- **FECHADA na rodada 5** (16/12/2026). Texto original: **Melhoria futura: a linha do filtro ativo aperta em ~360px** (anotada em
   20/11/2026, depois do teste em Android real da rodada 3). A faixa
   "Mostrando apenas · [chip] · N compras" (`app/page.tsx:1653-1665`) é um
   `flex items-center gap-2` **sem `flex-wrap`**, e o chip **não trunca**. Com

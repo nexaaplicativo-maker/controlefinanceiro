@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { X, SlidersHorizontal, Loader2, Check, TrendingUp, Briefcase, CreditCard, Target } from "lucide-react";
+import { X, SlidersHorizontal, Loader2, Check, TrendingUp, Briefcase, CreditCard, Target, UserRound } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { toast } from "./Toast";
 import { STRATEGIES, DEFAULT_STRATEGY, type FinancialProfile, type IncomeType, type MainGoal, type StrategyId } from "../lib/profile";
 import { useModalA11y } from "../hooks/use-modal-a11y";
+import { erroDoNome } from "../lib/nome-conta";
 
 /** Marcador estável para "aberto, mas sem perfil carregado". Ver `fonte`. */
 const SEM_PERFIL = {};
@@ -28,15 +29,23 @@ export function ProfileSettingsModal({
   onClose,
   profile,
   userId,
+  nome = null,
+  onNomeSalvo,
   onSave,
 }: {
   isOpen: boolean;
   onClose: () => void;
   profile: FinancialProfile | null;
   userId: string;
+  /** Nome atual da conta (`user_metadata.full_name`, ver `lib/nome-conta.ts`). */
+  nome?: string | null;
+  onNomeSalvo?: (nome: string) => void;
   onSave?: () => void;
 }) {
   const a11yRef = useModalA11y(isOpen, onClose);
+  const idNome = useId();
+  const [nomeTexto, setNomeTexto] = useState("");
+  const [erroNome, setErroNome] = useState<string | null>(null);
   const [income, setIncome] = useState("");
   const [incomeType, setIncomeType] = useState<IncomeType | null>(null);
   const [hasDebt, setHasDebt] = useState<boolean | null>(null);
@@ -57,6 +66,8 @@ export function ProfileSettingsModal({
   if (fonte !== sincronizadoCom) {
     setSincronizadoCom(fonte);
     if (fonte) {
+      setNomeTexto(nome ?? "");
+      setErroNome(null);
       setIncome(profile?.monthly_income != null ? String(profile.monthly_income) : "");
       setIncomeType(profile?.income_type ?? null);
       setHasDebt(profile?.has_debt ?? null);
@@ -68,7 +79,24 @@ export function ProfileSettingsModal({
   if (!isOpen) return null;
 
   const handleSave = async () => {
+    // O nome é opcional para quem ainda não tem um; quem já tem não pode apagá-lo.
+    const nomeLimpo = nomeTexto.trim().replace(/\s+/g, ' ');
+    const mudouNome = nomeLimpo !== (nome ?? '');
+    if (mudouNome && (nomeLimpo || nome)) {
+      const erro = erroDoNome(nomeLimpo);
+      if (erro) { setErroNome(erro); return; }
+    }
+
     setIsSaving(true);
+    if (mudouNome && nomeLimpo) {
+      const { error: erroConta } = await supabase.auth.updateUser({ data: { full_name: nomeLimpo } });
+      if (erroConta) {
+        setIsSaving(false);
+        toast("Não consegui salvar seu nome. Tente de novo.", "error");
+        return;
+      }
+      onNomeSalvo?.(nomeLimpo);
+    }
     const { error } = await supabase
       .from('profiles')
       .update({
@@ -121,6 +149,27 @@ export function ProfileSettingsModal({
           </div>
 
           <div className="overflow-y-auto [&>*]:shrink-0 pr-1 flex-1 flex flex-col gap-6 relative z-10">
+
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <UserRound aria-hidden className="w-4 h-4 text-brand" />
+                <label htmlFor={idNome} className="text-sm font-semibold text-ink">Seu nome</label>
+              </div>
+              <p className="text-xs text-ink-3 mb-3 leading-relaxed">Como o Nexa chama você na Visão Geral.</p>
+              <input
+                id={idNome}
+                type="text"
+                autoComplete="name"
+                maxLength={60}
+                value={nomeTexto}
+                onChange={e => { setNomeTexto(e.target.value); setErroNome(null); }}
+                placeholder="Ex.: Maria Souza"
+                aria-invalid={!!erroNome}
+                aria-describedby={erroNome ? `${idNome}-erro` : undefined}
+                className={`w-full bg-black/30 border rounded-field py-3 px-4 text-ink placeholder:text-ink-3 focus:outline-none transition-colors ${erroNome ? 'border-neg focus:border-neg' : 'border-white/10 focus:border-brand'}`}
+              />
+              {erroNome && <p id={`${idNome}-erro`} className="mt-1.5 text-xs text-neg">{erroNome}</p>}
+            </div>
 
             <Field icon={<TrendingUp className="w-4 h-4 text-pos" />} label="Renda mensal" hint="Usada como referência enquanto não houver receitas lançadas.">
               <div className="relative">

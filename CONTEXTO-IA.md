@@ -110,7 +110,7 @@ está em `lib/`, com teste.
 
 | Bloco | Arquivo | O que é |
 |---|---|---|
-| Cabeçalho (< md) | `app/page.tsx` | `h1` "Visão geral", saudação como apoio, olho + sino + feedback, **todos 44×44** |
+| Cabeçalho (< md) | `app/page.tsx` | `h1` "Visão geral", saudação como apoio (com o primeiro nome de `user_metadata.full_name`, ver `lib/nome-conta.ts`; sem nome, só "Bom dia"), olho + sino + feedback, **todos 44×44** |
 | Mês + "⋯" | `app/page.tsx` | Trilho `h-11` com setas 44×44 abaixo de `md`; de `md` em diante a pílula antiga |
 | Jornada | `JornadaCard` + `EscadaEstagios` | Estágio, escada de 5 degraus e "Próximo passo". Único herói (`card-hero`) da tela |
 | Quanto sobra | `CardQuantoSobra` + `DivisaoRenda` | `sobra` (de `calcularSobraDoMes`), a renda (botão que abre `IncomeListModal`), barra única e 4 itens (5 com gasto fora de fixas e cartões) que abrem o `PillarDetailModal` |

@@ -335,6 +335,7 @@ Todas as tabelas têm `id` (uuid) e `user_id` (uuid, dono da linha), e
 | `wallet_id` | uuid \| null | → `wallets(id)` |
 | `receipt_url` | text \| null | **caminho** no Storage, não URL pública |
 | `perfil_id` | uuid, NOT NULL | → `perfis(id)` por FK composta `(perfil_id, user_id)`; um trigger preenche com o perfil padrão (PF) quando o insert não manda |
+| `transferencia_id` | uuid, null | Liga as 2 pernas de uma transferência entre perfis (RF-012): saída na origem + entrada no destino, categoria "Transferência". Só nasce pela RPC `criar_transferencia`; triggers apagam o par junto, bloqueiam editar valor/tipo/perfil/data de uma perna e exigem (no commit) exatamente 2 pernas válidas — o "Desfazer" reinsere as duas num insert só. Fora do Pessoal, as pernas não somam em entradas/saídas (`resumir`, `lancamentosParaSomar`); no Pessoal, a entrada é renda (pró-labore) |
 
 ### Demais tabelas
 | Tabela | Colunas principais |
@@ -358,6 +359,11 @@ Todas as tabelas têm `id` (uuid) e `user_id` (uuid, dono da linha), e
 | `subscriptions` | `status`, `trial_start`, `trial_end`, `launch_price_cents`, `founder_position` — sem `id` (uma por usuário); só leitura pelo dono |
 | `whatsapp_signups`, `whatsapp_inbound` | estado do cadastro pelo bot e dedup de mensagens; só service role; apagadas em 48h e 7 dias |
 | `bank_connections` | `pluggy_item_id` (único), `connector_name`, `status` — Open Finance; RLS só de leitura pelo dono, escrita só pela service role |
+
+**Entrega 2 sem Meta (2026-12-17, `supabase/2026-12-17-entrega2-transferencia-das.sql`):**
+`config_oficial` (RF-013: `chave`, `valor`, `vigencia_inicio`/`vigencia_fim`, `fonte`, `previsao`; leitura authenticated, escrita só service role; regras em `lib/config-oficial.ts`, nunca números fixos no código);
+`perfis.atividade_mei` (`servico`\|`comercio`\|`ambos`\|`nao_sei`, só MEI; `criar_perfil` ganhou `p_atividade`; troca pela RPC `definir_atividade_mei`);
+`das_pagamentos` (RF-016: competência paga por perfil MEI, unique `(perfil_id, competencia)`, `transaction_id` null = "Já lancei, só marcar"; RLS por `user_id`; regras em `lib/das.ts`, cartão `components/DasCard.tsx`).
 
 **Entrega 1 e 1B (2026-12-16):** `profiles` ganhou `perfil_ativo` (null, `'todos'` ou uuid de um perfil) — a escolha do painel fica salva na conta. Ver `supabase/2026-12-16-entrega1-multiusuario.sql` e `supabase/2026-12-16-painel-perfis.sql`.
 

@@ -197,6 +197,16 @@ describe('buildMonthSummary', () => {
       ]),
     ).toBe(`📊 Resumo do mês\n💰 Entradas: R$${NB}1.000,00\n💸 Saídas: R$${NB}250,50\n🧮 Saldo: R$${NB}749,50`);
   });
+  it('ignora as pernas de transferência entre perfis (RF-012)', () => {
+    expect(
+      buildMonthSummary([
+        { amount: '1000', type: 'income' },
+        { amount: 250.5, type: 'expense' },
+        { amount: 500, type: 'expense', transferencia_id: 't1' },
+        { amount: 500, type: 'income', transferencia_id: 't1' },
+      ]),
+    ).toBe(`📊 Resumo do mês\n💰 Entradas: R$${NB}1.000,00\n💸 Saídas: R$${NB}250,50\n🧮 Saldo: R$${NB}749,50`);
+  });
 });
 
 describe('toTemplateParam', () => {

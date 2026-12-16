@@ -9,12 +9,15 @@
  * perfil financeiro de 5 estágios.
  */
 import type { TipoPerfil } from './whatsapp-lancamento';
+import type { AtividadeMei } from './config-oficial';
 
 export interface PerfilPainel {
   id: string;
   tipo: TipoPerfil;
   is_padrao: boolean;
   nome?: string | null;
+  /** Só MEI (RF-016): define o valor sugerido do DAS. */
+  atividade_mei?: AtividadeMei | null;
 }
 
 /** Id de um perfil, ou 'todos' para a visão consolidada (só consulta). */
@@ -138,25 +141,41 @@ export function modalPermitido(nome: string, modo: ModoPainel): boolean {
 export interface ResumoPerfil {
   entradas: number;
   saidas: number;
+  /** Saldo das transferências entre perfis (RF-012): + recebeu, − enviou. */
+  transferencias: number;
+  /** entradas − saídas + transferências. */
   resultado: number;
 }
 
-/** Entradas, saídas e resultado (entradas − saídas) de uma lista de lançamentos. */
-export function resumir(txs: { amount: number | string; type: string }[]): ResumoPerfil {
+type TxResumo = { amount: number | string; type: string; transferencia_id?: string | null };
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Entradas, saídas e resultado de uma lista de lançamentos. As pernas de uma
+ * transferência entre perfis (RF-012) ficam fora de entradas e saídas, numa
+ * linha própria; no total de todos os perfis elas se anulam.
+ */
+export function resumir(txs: TxResumo[]): ResumoPerfil {
   let entradas = 0;
   let saidas = 0;
+  let transferencias = 0;
   for (const t of txs) {
     const v = Math.abs(Number(t.amount) || 0);
-    if (t.type === 'income') entradas += v;
+    if (t.transferencia_id) {
+      if (t.type === 'income') transferencias += v;
+      else if (t.type === 'expense') transferencias -= v;
+    } else if (t.type === 'income') entradas += v;
     else if (t.type === 'expense') saidas += v;
   }
-  entradas = Math.round(entradas * 100) / 100;
-  saidas = Math.round(saidas * 100) / 100;
-  return { entradas, saidas, resultado: Math.round((entradas - saidas) * 100) / 100 };
+  entradas = r2(entradas);
+  saidas = r2(saidas);
+  transferencias = r2(transferencias);
+  return { entradas, saidas, transferencias, resultado: r2(entradas - saidas + transferencias) };
 }
 
 /** Resumo de cada perfil + o total, para o "Tudo junto" (RF-022). */
-export function resumoPorPerfil<T extends { perfil_id?: string | null; amount: number | string; type: string }>(
+export function resumoPorPerfil<T extends TxResumo & { perfil_id?: string | null }>(
   txs: T[],
   perfis: PerfilPainel[],
 ): { porPerfil: (ResumoPerfil & { perfil: PerfilPainel })[]; total: ResumoPerfil } {
@@ -174,4 +193,14 @@ export function nomePerfilValido(texto: string | null | undefined): string | nul
   if (!n) return null;
   if (n.length > 60) return false;
   return n;
+}
+
+/**
+ * Lançamentos que entram em somas (relatórios) conforme o modo do painel.
+ * No Pessoal, a transferência recebida do MEI/PJ (pró-labore) é renda e a
+ * enviada é saída, de verdade para a pessoa (decisão de 16/12/2026). Na
+ * empresa e no "Tudo junto", as pernas não são faturamento nem gasto (RF-012).
+ */
+export function lancamentosParaSomar<T extends { transferencia_id?: string | null }>(txs: T[], modo: ModoPainel): T[] {
+  return modo === 'pessoal' ? txs : txs.filter((t) => !t.transferencia_id);
 }

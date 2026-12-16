@@ -10,6 +10,7 @@ import {
   rotuloTipo,
   resumir,
   resumoPorPerfil,
+  lancamentosParaSomar,
   nomePerfilValido,
   ordenarPerfis,
   TODOS,
@@ -106,7 +107,20 @@ describe('resumos', () => {
     { perfil_id: 'mei1', amount: 200, type: 'expense' },
   ];
   it('resumir', () => {
-    expect(resumir(txs)).toEqual({ entradas: 3800, saidas: 1200.1, resultado: 2599.9 });
+    expect(resumir(txs)).toEqual({ entradas: 3800, saidas: 1200.1, transferencias: 0, resultado: 2599.9 });
+  });
+  it('transferência PJ→PF: fora de entradas/saídas, muda o saldo de cada perfil e não muda o total (RF-012)', () => {
+    const comTransf = [
+      ...txs,
+      { perfil_id: 'mei1', amount: 1000, type: 'expense', transferencia_id: 't1' },
+      { perfil_id: 'pf1', amount: 1000, type: 'income', transferencia_id: 't1' },
+    ];
+    const r = resumoPorPerfil(comTransf, [mei, pf]);
+    const pfR = r.porPerfil.find((p) => p.perfil.id === 'pf1')!;
+    const meiR = r.porPerfil.find((p) => p.perfil.id === 'mei1')!;
+    expect([pfR.entradas, pfR.transferencias, pfR.resultado]).toEqual([3000, 1000, 2999.9]);
+    expect([meiR.saidas, meiR.transferencias, meiR.resultado]).toEqual([200, -1000, -400]);
+    expect(r.total).toEqual({ entradas: 3800, saidas: 1200.1, transferencias: 0, resultado: 2599.9 });
   });
   it('resumoPorPerfil soma cada um e o total', () => {
     const r = resumoPorPerfil(txs, [mei, pf]);
@@ -119,4 +133,19 @@ describe('nomePerfilValido', () => {
   it('vazio é permitido (usa o rótulo do tipo)', () => expect(nomePerfilValido('  ')).toBeNull());
   it('normaliza espaços', () => expect(nomePerfilValido(' Salão  da Ana ')).toBe('Salão da Ana'));
   it('recusa mais de 60', () => expect(nomePerfilValido('x'.repeat(61))).toBe(false));
+});
+
+describe('lancamentosParaSomar', () => {
+  const txs = [
+    { id: 'a', transferencia_id: null },
+    { id: 'b', transferencia_id: 't1' },
+    { id: 'c' },
+  ];
+  it('no Pessoal, a transferência conta (pró-labore é renda)', () => {
+    expect(lancamentosParaSomar(txs, 'pessoal').map((t) => t.id)).toEqual(['a', 'b', 'c']);
+  });
+  it('na empresa e no "Tudo junto", as pernas ficam fora', () => {
+    expect(lancamentosParaSomar(txs, 'empresa').map((t) => t.id)).toEqual(['a', 'c']);
+    expect(lancamentosParaSomar(txs, 'todos').map((t) => t.id)).toEqual(['a', 'c']);
+  });
 });

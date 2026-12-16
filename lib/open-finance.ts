@@ -157,7 +157,12 @@ export function buildAlertText(txs: AlertTx[], bankName: string): string | null 
   return `🏦 ${bankName}: ${txs.length} novas movimentações\n💰 Entradas: ${formatMoney(entradas)}\n💸 Saídas: ${formatMoney(saidas)}\nVeja tudo no Nexa.`;
 }
 
-export function buildMonthSummary(txs: { amount: number | string; type: string }[]): string {
+/**
+ * Resumo de todos os perfis do usuário. As pernas de transferência entre
+ * perfis (RF-012) se anulam no total e não são entrada nem saída: ficam fora.
+ */
+export function buildMonthSummary(txs: { amount: number | string; type: string; transferencia_id?: string | null }[]): string {
+  txs = txs.filter((t) => !t.transferencia_id);
   const entradas = txs.filter((t) => t.type === 'income').reduce((a, t) => a + Number(t.amount), 0);
   const saidas = txs.filter((t) => t.type === 'expense').reduce((a, t) => a + Number(t.amount), 0);
   return `📊 Resumo do mês\n💰 Entradas: ${formatMoney(entradas)}\n💸 Saídas: ${formatMoney(saidas)}\n🧮 Saldo: ${formatMoney(entradas - saidas)}`;

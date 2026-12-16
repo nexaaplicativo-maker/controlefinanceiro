@@ -34,6 +34,8 @@ const IncomeListModal = dynamic(() => import("../components/IncomeListModal").th
 const AiUploadModal = dynamic(() => import("../components/AiUploadModal").then(m => m.AiUploadModal), { ssr: false });
 const AdvisorModal = dynamic(() => import("../components/AdvisorModal").then(m => m.AdvisorModal), { ssr: false });
 const SubscriptionTrackerModal = dynamic(() => import("../components/SubscriptionTrackerModal").then(m => m.SubscriptionTrackerModal), { ssr: false });
+const TransferenciaModal = dynamic(() => import("../components/TransferenciaModal").then(m => m.TransferenciaModal), { ssr: false });
+const DasCard = dynamic(() => import("../components/DasCard").then(m => m.DasCard), { ssr: false });
 const ReportsModal = dynamic(() => import("../components/ReportsModal").then(m => m.ReportsModal), { ssr: false });
 const ActivityModal = dynamic(() => import("../components/ActivityModal").then(m => m.ActivityModal), { ssr: false });
 const ProfileModal = dynamic(() => import("../components/ProfileModal").then(m => m.ProfileModal), { ssr: false });
@@ -92,6 +94,7 @@ import {
   modoDoPerfil,
   recursosDoModo,
   modalPermitido,
+  lancamentosParaSomar,
   perfilPF,
   rotuloPerfil,
   tiposQueFaltam,
@@ -135,7 +138,7 @@ const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Jul
 /** Itens do menu "Mais ferramentas" que existem também no MEI/PJ e no "Tudo junto". */
 const FERRAMENTAS_DE_EMPRESA = new Set(['Relatórios', 'Raio-x dos gastos', 'Calendário', 'Adicionar MEI ou PJ']);
 
-const COLUNAS_TX = 'id, user_id, perfil_id, title, amount, category, subcategoria, type, date, is_paid, is_split, installment_group, installment_info, import_group, receipt_url, wallet_id, goal_id';
+const COLUNAS_TX = 'id, user_id, perfil_id, title, amount, category, subcategoria, type, date, is_paid, is_split, installment_group, installment_info, import_group, receipt_url, wallet_id, goal_id, transferencia_id, source, external_id';
 
 const TX_WINDOW = (() => {
   const from = new Date();
@@ -214,6 +217,7 @@ export default function Dashboard() {
   const [userId, setUserId] = useState("");
 
   const [isBudgetOpen, setIsBudgetOpen] = useState(false);
+  const [isTransferenciaOpen, setIsTransferenciaOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<any>(null);
   /** "Tudo junto" (RF-022): lançamento aberto só para consulta. */
@@ -302,7 +306,7 @@ export default function Dashboard() {
   const [escolhendoPerfil, setEscolhendoPerfil] = useState(false);
 
   const idPF = useMemo(() => perfilPF(perfis)?.id, [perfis]);
-  const modoPainel: ModoPainel = modoDoPerfil(perfilAtivo, perfis);
+  const modoPainel: ModoPainel = useMemo(() => modoDoPerfil(perfilAtivo, perfis), [perfilAtivo, perfis]);
   const rec = recursosDoModo(modoPainel);
   const perfilAtivoObj = perfis.find(p => p.id === perfilAtivo);
   /** Etiqueta do perfil de um lançamento; sem `perfil_id` (legado) é o PF. */
@@ -473,7 +477,7 @@ export default function Dashboard() {
         supabase.from('goals').select('*').eq('user_id', session.user.id).order('created_at', { ascending: true }).limit(PAGINA),
         supabase.from('investments').select('*').eq('user_id', session.user.id).order('created_at', { ascending: true }).limit(PAGINA),
         supabase.from('debts').select('*').eq('user_id', session.user.id).order('created_at', { ascending: true }).limit(PAGINA),
-        supabase.from('perfis').select('id, tipo, is_padrao, nome').eq('user_id', session.user.id),
+        supabase.from('perfis').select('id, tipo, is_padrao, nome, atividade_mei').eq('user_id', session.user.id),
       ]);
 
       // As transações sustentam todo número desta tela. Sem elas não existe
@@ -752,6 +756,8 @@ export default function Dashboard() {
     // "Tudo junto" é só consulta (RF-022): toda porta de edição (lista,
     // receitas, detalhe dos pilares) cai no detalhe com "Abrir no perfil".
     if (modoPainel === 'todos') { setDetalheTx(tx); return; }
+    // As pernas de uma transferência não mudam (trigger no banco): apaga e refaz.
+    if (tx.transferencia_id) { toast("Transferência não se edita. Apague e faça de novo.", "warning"); return; }
     setEditingTransaction(tx);
     setIsEditModalOpen(true);
   }
@@ -760,6 +766,31 @@ export default function Dashboard() {
     if (modoPainel === 'todos') { toast("Para excluir, abra o perfil do lançamento.", "warning"); return; }
     const tx = allTransactions.find(t => t.id === id);
     if (!tx) return;
+
+    // Transferência (RF-012): apagar uma perna apaga a outra (trigger). As duas
+    // vêm de `todasTransacoes`, porque a outra perna é de outro perfil, e o
+    // desfazer reinsere as duas num insert só (o banco exige o par completo).
+    if (tx.transferencia_id) {
+      const par = todasTransacoes.filter(t => t.transferencia_id === tx.transferencia_id);
+      const ok = await confirmDialog({
+        title: 'Apagar a transferência?',
+        message: 'A saída de um perfil e a entrada no outro são apagadas juntas. Dá para desfazer logo depois.',
+        confirmLabel: 'Apagar',
+        cancelLabel: 'Cancelar',
+        danger: true,
+      });
+      if (!ok) return;
+      const { error } = await supabase.from('transactions').delete().eq('transferencia_id', tx.transferencia_id).eq('user_id', userId);
+      if (error) { toast("Erro ao excluir a transferência.", "error"); return; }
+      setAllTransactions(prev => prev.filter(t => t.transferencia_id !== tx.transferencia_id));
+      toastWithUndo("Transferência excluída.", async () => {
+        const { error: undoError } = await supabase.from('transactions').insert(par);
+        if (undoError) { toast("Não consegui desfazer.", "error"); return; }
+        setAllTransactions(prev => [...prev, ...par].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')));
+        toast("Transferência restaurada.", "success");
+      });
+      return;
+    }
 
     if (tx.installment_group) {
       const apagarSerie = await confirmDialog({
@@ -861,14 +892,19 @@ export default function Dashboard() {
    * dezenas de lançamentos de uma vez e não há volta.
    */
   async function handleDeleteSelecionados() {
-    const removidas = allTransactions.filter(t => selecionados.includes(t.id));
+    // Perna de transferência leva a outra junto (o banco apaga o par); o
+    // desfazer precisa reinserir as duas, então ela entra na lista já aqui.
+    const transfSel = new Set(allTransactions.filter(t => selecionados.includes(t.id) && t.transferencia_id).map(t => t.transferencia_id));
+    const removidas = todasTransacoes.filter(t => selecionados.includes(t.id) || (t.transferencia_id && transfSel.has(t.transferencia_id)));
     if (removidas.length === 0) return;
 
-    const total = removidas.reduce((acc, t) => acc + (t.type === 'expense' ? t.amount : 0), 0);
+    const selecionadas = removidas.filter(t => selecionados.includes(t.id));
+    const total = selecionadas.reduce((acc, t) => acc + (t.type === 'expense' && !t.transferencia_id ? t.amount : 0), 0);
+    const avisoPar = transfSel.size > 0 ? ' Transferências levam junto a outra parte, no outro perfil.' : '';
 
     const confirmado = await confirmDialog({
-      title: `Apagar ${removidas.length} ${removidas.length === 1 ? 'lançamento' : 'lançamentos'}?`,
-      message: `Somam ${formatMoney(total)} em despesas. Dá para desfazer logo depois.`,
+      title: `Apagar ${selecionadas.length} ${selecionadas.length === 1 ? 'lançamento' : 'lançamentos'}?`,
+      message: `Somam ${formatMoney(total)} em despesas.${avisoPar} Dá para desfazer logo depois.`,
       confirmLabel: 'Apagar',
       cancelLabel: 'Cancelar',
       danger: true,
@@ -991,13 +1027,16 @@ export default function Dashboard() {
     return (parseInt(month) - 1) === activeMonth && parseInt(year) === activeYear;
   }), [visibleTransactions, activeMonth, activeYear]);
 
+  // Fora do Pessoal, as pernas de transferência não são receita nem gasto (RF-012).
+  const somaveisDoMes = useMemo(() => lancamentosParaSomar(currentMonthTransactions, modoPainel), [currentMonthTransactions, modoPainel]);
+
   // Uma varredura só para o que antes eram seis.
   const doMes = useMemo(() => {
     let totalIncome = 0, totalExpense = 0;
     const contasFixas: any[] = [], variaveis: any[] = [], cartoes: any[] = [];
     const investimentos: any[] = [], receitasList: any[] = [];
 
-    for (const t of currentMonthTransactions) {
+    for (const t of somaveisDoMes) {
       if (t.type === 'income') totalIncome += t.amount; else totalExpense += t.amount;
 
       const c = t.category;
@@ -1012,7 +1051,7 @@ export default function Dashboard() {
     }
 
     return { totalIncome, totalExpense, contasFixas, variaveis, cartoes, investimentos, receitasList };
-  }, [currentMonthTransactions]);
+  }, [somaveisDoMes]);
 
   const { totalIncome, totalExpense, contasFixas, variaveis, cartoes, investimentos, receitasList } = doMes;
   const balance = totalIncome - totalExpense;
@@ -1609,6 +1648,7 @@ export default function Dashboard() {
           ativo={perfilAtivo}
           onTrocar={(id) => { void trocarPerfil(id); }}
           onAdicionar={() => setEscolhendoPerfil(true)}
+          onTransferir={modoPainel !== 'todos' ? () => setIsTransferenciaOpen(true) : undefined}
         />
 
         {/* MEI/PJ e "Tudo junto" (RF-022, RF-024): resumo do mês no lugar da
@@ -1624,6 +1664,18 @@ export default function Dashboard() {
               showValues={showValues}
               onAbrirPerfil={(id) => { void trocarPerfil(id); }}
             />
+            {/* RF-016 sem WhatsApp: aviso, "Paguei o DAS" e a janela do perdão. */}
+            {rec.resumoEmpresa && perfilAtivoObj?.tipo === 'mei' && (
+              <div className="mt-4">
+                <DasCard
+                  key={perfilAtivoObj.id}
+                  perfil={perfilAtivoObj}
+                  userId={userId}
+                  onLancado={refreshTransactions}
+                  onAtividadeSalva={(a) => setPerfis(prev => prev.map(p => p.id === perfilAtivoObj.id ? { ...p, atividade_mei: a } : p))}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -1874,7 +1926,7 @@ export default function Dashboard() {
                       <ul className="flex flex-col gap-0.5">
                         {grupo.itens.map((tx) => (
                           <li key={tx.id}>
-                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} etiqueta={modoPainel === 'todos' ? rotuloDoPerfilDe(tx.perfil_id) : undefined} somenteConsulta={modoPainel === 'todos'} parcela={tx.installment_info} />
+                            <TransactionRow title={tx.title} category={tx.category} amount={tx.amount} visible={showValues} type={tx.type} isPaid={tx.is_paid} onTogglePaid={() => handleTogglePaid(tx.id, tx.is_paid)} onDelete={() => { setAcoesAbertas(null); handleDeleteTransaction(tx.id); }} onEdit={() => { setAcoesAbertas(null); handleEditTransaction(tx); }} receiptUrl={tx.receipt_url} subcategoria={tx.subcategoria} modoSelecao={modoSelecao} selecionado={selecionados.includes(tx.id)} onToggleSelecao={() => alternarSelecionado(tx.id)} acoesVisiveis={!!acoesAbertas && acoesAbertas.id === tx.id && acoesAbertas.recorte === recorteAtual} onAlternarAcoes={() => setAcoesAbertas(atual => atual?.id === tx.id ? null : { id: tx.id, recorte: recorteAtual })} etiqueta={modoPainel === 'todos' ? rotuloDoPerfilDe(tx.perfil_id) : undefined} somenteConsulta={modoPainel === 'todos'} parcela={tx.installment_info} transferencia={!!tx.transferencia_id} />
                           </li>
                         ))}
                       </ul>
@@ -1992,14 +2044,15 @@ export default function Dashboard() {
         periodKey={`${activeYear}-${activeMonth}`}
       />
       <SubscriptionTrackerModal isOpen={isTrackerOpen} onClose={() => setIsTrackerOpen(false)} transactions={allTransactions} />
-      <ReportsModal isOpen={isReportsOpen} onClose={() => setIsReportsOpen(false)} transactions={currentMonthTransactions} allTransactions={allTransactions} activeMonth={activeMonth} activeYear={activeYear} onPrevMonth={handlePrevMonth} onNextMonth={handleNextMonth} />
-      <ActivityModal isOpen={isActivityOpen} onClose={() => setIsActivityOpen(false)} transactions={allTransactions} dueBills={dueBills} />
+      <TransferenciaModal isOpen={isTransferenciaOpen} onClose={() => setIsTransferenciaOpen(false)} perfis={perfis} origemId={perfilAtivoObj?.id ?? null} userId={userId} onSalvo={refreshTransactions} />
+      <ReportsModal isOpen={isReportsOpen} onClose={() => setIsReportsOpen(false)} transactions={lancamentosParaSomar(currentMonthTransactions, modoPainel)} allTransactions={lancamentosParaSomar(allTransactions, modoPainel)} activeMonth={activeMonth} activeYear={activeYear} onPrevMonth={handlePrevMonth} onNextMonth={handleNextMonth} />
+      <ActivityModal isOpen={isActivityOpen} onClose={() => setIsActivityOpen(false)} transactions={lancamentosParaSomar(allTransactions, modoPainel)} dueBills={dueBills} />
       <ProfileModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} userEmail={userEmail} userRole={userRole} />
       <CoupleModal isOpen={isCoupleOpen} onClose={() => setIsCoupleOpen(false)} />
       <GoalsModal isOpen={isGoalsOpen} onClose={() => setIsGoalsOpen(false)} onSaved={refreshTransactions} />
       <CategoryManagerModal isOpen={isCategoryOpen} onClose={() => setIsCategoryOpen(false)} />
       <WalletsModal isOpen={isWalletsOpen} onClose={() => setIsWalletsOpen(false)} userId={userId} />
-      <FinancialCalendarModal isOpen={isCalendarOpen} onClose={() => setIsCalendarOpen(false)} transactions={allTransactions} />
+      <FinancialCalendarModal isOpen={isCalendarOpen} onClose={() => setIsCalendarOpen(false)} transactions={lancamentosParaSomar(allTransactions, modoPainel)} />
 
       <BudgetModal isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} transactions={allTransactions} currentIncome={rendaLiquida} activeMonth={activeMonth} activeYear={activeYear} />
       <StageRoadmapModal
@@ -2021,8 +2074,8 @@ export default function Dashboard() {
       <SpendingInsightsModal
         isOpen={isSpendingOpen}
         onClose={() => setIsSpendingOpen(false)}
-        monthTransactions={currentMonthTransactions}
-        allTransactions={allTransactions}
+        monthTransactions={lancamentosParaSomar(currentMonthTransactions, modoPainel)}
+        allTransactions={lancamentosParaSomar(allTransactions, modoPainel)}
         activeMonth={activeMonth}
         activeYear={activeYear}
         income={rendaLiquida}

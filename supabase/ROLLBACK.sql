@@ -25,6 +25,49 @@
 
 
 -- =============================================================================
+-- [DESTRUTIVO] Reverter 2026-12-17-entrega2-transferencia-das.sql
+--   Perde: competências do DAS marcadas como pagas, a atividade dos MEIs, a
+--   tabela config_oficial e a LIGAÇÃO entre as pernas das transferências.
+--   Mantém: as pernas continuam em transactions como lançamentos comuns
+--   (categoria "Transferência"), e passam a contar como entrada E saída nos
+--   somatórios. Para apagá-las também, ANTES do bloco abaixo (com confirmação):
+--     delete from public.transactions where transferencia_id is not null;
+--   Volta criar_perfil para 3 argumentos (bot e painel continuam funcionando).
+--
+--   ANTES: select * from public.das_pagamentos; select * from public.config_oficial;
+--          select id, atividade_mei from public.perfis where atividade_mei is not null;
+--          select id, transferencia_id from public.transactions where transferencia_id is not null;
+--          -> salve os CSVs
+-- =============================================================================
+/*
+begin;
+drop table if exists public.das_pagamentos;   -- leva policies, índices e o trigger
+drop function if exists public.das_pagamentos_valida();
+
+drop trigger if exists trg_transactions_transferencia_confere_par on public.transactions;
+drop trigger if exists trg_transactions_transferencia_bloqueia_update on public.transactions;
+drop trigger if exists trg_transactions_transferencia_apaga_par on public.transactions;
+drop function if exists public.transactions_transferencia_confere_par();
+drop function if exists public.transactions_transferencia_bloqueia_update();
+drop function if exists public.transactions_transferencia_apaga_par();
+drop function if exists public.criar_transferencia(uuid, uuid, uuid, numeric, date, text, text, text);
+drop index if exists public.transactions_transferencia_id_idx;
+alter table public.transactions drop column if exists transferencia_id;
+
+drop function if exists public.definir_atividade_mei(uuid, text);
+drop function if exists public.criar_perfil(uuid, text, text, text);
+-- recrie a criar_perfil(uuid, text, text) da seção 3 de 2026-12-16-painel-perfis.sql
+-- (create function + revoke/grant só para service_role) ANTES do commit.
+alter table public.perfis drop constraint if exists perfis_atividade_mei_check;
+alter table public.perfis drop column if exists atividade_mei;
+
+drop table if exists public.config_oficial;   -- leva policy e trigger
+drop function if exists public.config_oficial_touch();
+commit;
+*/
+
+
+-- =============================================================================
 -- [DESTRUTIVO] Reverter 2026-12-16-painel-perfis.sql
 --   Perde: nomes dados aos perfis e a última escolha de perfil de cada conta.
 --   Volta criar_perfil para 2 argumentos (o bot continua funcionando).

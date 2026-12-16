@@ -123,7 +123,7 @@ export function formatConfirmacao(l: Pick<LancamentoLido, 'type' | 'centavos' | 
 export const MSG_ERRO_GRAVAR = 'Não consegui registrar, tente de novo.';
 
 export const MSG_AJUDA =
-  'Não entendi. Exemplos:\n• gastei 45 mercado\n• pj recebi 800 cliente\n• mei paguei 200 fornecedor\nMande "saldo" para ver o resumo do mês.';
+  'Não entendi. Exemplos:\n• gastei 45 mercado\n• pj recebi 800 cliente\n• mei paguei 200 fornecedor\n• transferi 1000 pj pf\n• paguei das\nMande "saldo" para ver o resumo do mês.';
 
 export function perguntaCriarPerfil(tipo: TipoPerfil, l: Pick<LancamentoLido, 'type' | 'centavos' | 'descricao'>): string {
   const valor = formatMoney(l.centavos / 100).replace(/\u00a0/g, ' ');

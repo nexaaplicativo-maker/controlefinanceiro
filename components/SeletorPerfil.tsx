@@ -1,6 +1,6 @@
 "use client";
 
-import { Briefcase, Layers, Plus, Store, User } from "lucide-react";
+import { ArrowLeftRight, Briefcase, Layers, Plus, Store, User } from "lucide-react";
 import { ordenarPerfis, rotuloPerfil, tiposQueFaltam, TODOS, type PerfilPainel } from "../lib/perfil-ativo";
 import type { TipoPerfil } from "../lib/whatsapp-lancamento";
 
@@ -21,11 +21,14 @@ export function SeletorPerfil({
   ativo,
   onTrocar,
   onAdicionar,
+  onTransferir,
 }: {
   perfis: PerfilPainel[];
   ativo: string | null;
   onTrocar: (id: string) => void;
   onAdicionar: () => void;
+  /** Transferência entre perfis (RF-012); ausente no "Tudo junto". */
+  onTransferir?: () => void;
 }) {
   if (perfis.length < 2) return null;
   const opcoes = [
@@ -60,6 +63,16 @@ export function SeletorPerfil({
             className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-dashed border-line text-ink-3 hover:text-ink cursor-pointer"
           >
             <Plus className="h-4 w-4" aria-hidden />
+          </button>
+        )}
+        {onTransferir && (
+          <button
+            type="button"
+            onClick={onTransferir}
+            className="flex min-h-[40px] items-center gap-2 rounded-full border border-line bg-white/5 px-4 text-sm font-medium text-ink-2 transition-colors hover:text-ink cursor-pointer"
+          >
+            <ArrowLeftRight className="h-4 w-4" aria-hidden />
+            Transferir
           </button>
         )}
       </div>

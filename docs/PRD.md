@@ -250,11 +250,12 @@ Respeita o limite de chamadas por usuário (padrão de `ai_rate_limits`).
 - Dado "apagar último" duas vezes, então apaga os dois últimos, um por vez, na ordem inversa.
 
 **RF-012 Transferência entre perfis (Must)** — Ex.: "transferi 1000 pj pf", "tirei 500 do mei"
-(destino padrão PF). Sintaxe final: **[PENDENTE — pergunta 6]**. Registra a saída na origem e a
+(destino padrão PF). Sintaxe: as duas formas são aceitas (decidido em 16/12/2026). Registra a saída na origem e a
 entrada no destino, ligadas entre si e marcadas como transferência.
 - Dado uma transferência de 1.000 de PJ para PF, então o saldo do PJ cai 1.000, o do PF sobe 1.000 e o saldo consolidado não muda.
 - Dado uma transferência, então ela NÃO entra no faturamento do teto MEI nem em "entradas/saídas" do resumo (aparece em linha própria "Transferências").
 - Dado "apagar último" logo após uma transferência, então apaga as duas pernas juntas.
+- Decidido em 16/12/2026: a entrada no Pessoal vinda do MEI/PJ (pró-labore) conta como renda do Pessoal nos cálculos do Pessoal (quanto sobra, estágio, orçamento), mas nunca no faturamento do MEI nem na soma de "Tudo junto".
 
 ### Entrega 2B — Cofre pelo WhatsApp e dados do MEI (decidida em 15/12/2026; jan/2027)
 Objetivo: o usuário manda foto ou PDF de nota, recibo ou PIX; a IA lê, lança e guarda o
@@ -332,7 +333,7 @@ orientação tributária; fale com seu contador".
 (valor da configuração para a atividade do MEI, editável na confirmação), categoria de impostos, e
 marca a competência como paga. Lembrete mensal por template (pago) para quem tem perfil MEI e não
 marcou o DAS da competência. Mensagem cita que o perdão de dívidas exige DAS em dia de nov/2026 a
-abr/2027 (texto informativo). Dia do envio e atividade do MEI: **[PENDENTE — pergunta 4]**.
+abr/2027 (texto informativo). Decidido em 16/12/2026: aviso a partir do dia 15 (vencimento dia 20); a atividade do MEI (serviço, comércio, ambos ou "não sei") é perguntada ao criar o perfil; com "não sei", sugere o valor de "ambos" e avisa para conferir no app MEI. Também é possível marcar a competência como paga sem criar lançamento ("Já lancei, só marcar como pago"), para não contar a saída em dobro.
 - Dado o DAS de dezembro marcado como pago, então não recebe lembrete de dezembro.
 - Dado usuário sem perfil MEI, então nunca recebe lembrete de DAS.
 - Dado o usuário que responder "parar lembretes", então para de recebê-los (opt-out obrigatório).
@@ -488,9 +489,9 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 1. ~~**Cadastro e e-mail:**~~ DECIDIDO 15/12: link mágico no e-mail (o do convite). — como o usuário do WhatsApp entra depois no painel? (a) pedir e-mail no WhatsApp e mandar link mágico; (b) login por número com código enviado pelo próprio WhatsApp; (c) e-mail só quando ele quiser usar o painel.
 2. **Áudio:** entra já no beta de dezembro ou depois? Provedor de transcrição: (a) OpenAI Whisper/gpt-4o-transcribe; (b) Google; (c) decidir pelo menor custo — teto de custo por usuário/mês?
 3. ~~**Usuários atuais do beta:**~~ DECIDIDO 15/12: lançamentos viram PF; ligam o número mandando o código de convite e clicando no link mágico do e-mail. — os lançamentos existentes viram todos perfil PF? E eles ligam o número de WhatsApp como (a) pelo painel, (b) mandando mensagem e confirmando o e-mail?
-4. **DAS:** em que dia enviar o lembrete (sugestão: dia 15, vencimento dia 20)? Perguntar a atividade do MEI (serviço/comércio/ambos) ao criar o perfil, para o valor do DAS?
+4. ~~**DAS:**~~ DECIDIDO 16/12: dia 15; perguntar a atividade com "não sei" (sugere "ambos"). — em que dia enviar o lembrete (sugestão: dia 15, vencimento dia 20)? Perguntar a atividade do MEI (serviço/comércio/ambos) ao criar o perfil, para o valor do DAS?
 5. **Fim do trial sem gateway:** (a) beta inteiro grátis até o gateway existir; (b) bloquear lançamentos e cobrar via Pix manual; (c) decidir o gateway antes de jan/2027.
-6. **Categorias e transferência:** usar as categorias atuais ou criar categorias por perfil (ex.: MEI "Serviços prestados", "Impostos")? Sintaxe preferida para transferência: "transferi 1000 pj pf" ou "tirei 1000 do pj"? (Lista provisória de categorias de empresa já usada no RF-026 — confirmar ou trocar.)
+6. ~~**Categorias e transferência:**~~ DECIDIDO 16/12: mantém a lista atual de categorias de empresa (DAS em "Impostos e DAS"); aceita as duas sintaxes. — usar as categorias atuais ou criar categorias por perfil (ex.: MEI "Serviços prestados", "Impostos")? Sintaxe preferida para transferência: "transferi 1000 pj pf" ou "tirei 1000 do pj"? (Lista provisória de categorias de empresa já usada no RF-026 — confirmar ou trocar.)
 8. ~~**Criar MEI/PJ no painel (RF-023):**~~ DECIDIDO 15/12: PJ só com o nome; rótulo "Empresa (PJ)". — além do nome, pedir (a) nada mais; (b) CNPJ opcional; (c) CNPJ obrigatório? E o rótulo de PJ na interface: "Empresa (PJ)" ou só "PJ"?
 7. ~~**Acesso:**~~ DECIDIDO 15/12: só com convite (reaproveita `beta_invites`). — cadastro pelo WhatsApp fica aberto a qualquer número ou exige código de convite enquanto for beta (10–20 pessoas)?
 

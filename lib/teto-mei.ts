@@ -10,7 +10,9 @@
  *    separado); transferências entre perfis não contam;
  *  - cada alerta sai uma vez por ano; se pular direto de < 80% para ≥ 100%,
  *    avisa só o de 100%;
- *  - teto anual cheio (o proporcional pela data de abertura fica para depois).
+ *  - PRD v1.7: teto proporcional no ano da abertura (calculado no banco,
+ *    `_teto_mei`/`teto_mei_detalhe`); alerta de 120% só ACIMA de teto × 1,20;
+ *    100% continua em ≥ teto; ressalva quando o teto é previsão (LC 238/2026).
  *
  * Informativo: não é orientação tributária.
  */
@@ -18,7 +20,76 @@ import { formatMoney } from './format';
 
 export const AVISO_CONTADOR = 'Isto não é orientação tributária; fale com seu contador.';
 
-export type NivelTeto = 'ok' | 'atencao' | 'estourou';
+export type NivelTeto = 'ok' | 'atencao' | 'estourou' | 'excesso';
+
+/** Níveis de alerta gravados em `alertas_teto` (RF-015). */
+export type NivelAlerta = 80 | 100 | 120;
+
+/** Converte o nível vindo do banco; desconhecido cai no 80 (o mais brando). */
+export function nivelAlerta(v: unknown): NivelAlerta {
+  const n = Number(v);
+  return n === 120 ? 120 : n === 100 ? 100 : 80;
+}
+
+/** Retorno de `teto_mei_detalhe` (RF-014, PRD v1.7). */
+export interface TetoDetalhe {
+  /** Teto efetivo; `null` sem valor cadastrado ou abertura depois do ano. */
+  teto: number | null;
+  teto_anual: number | null;
+  proporcional: boolean;
+  meses: number | null;
+  /** O valor ainda depende da lei orçamentária (config_oficial.previsao). */
+  previsao: boolean;
+  /** Folga do excesso (0,20); `null` = sem nível 120 cadastrado. */
+  tolerancia: number | null;
+  /** AAAA-MM-DD ou null. */
+  data_abertura: string | null;
+}
+
+export const RESSALVA_PREVISAO = 'Valor previsto na LC 238/2026, sujeito à lei orçamentária.';
+export const DICA_SEM_DATA = 'Se o seu MEI abriu este ano, informe a data de abertura para usar o teto proporcional.';
+/** No bot a data ainda só pode ser informada no painel (RF-032 parcial, PRD v1.7). */
+export const DICA_SEM_DATA_BOT = 'Se o seu MEI abriu este ano, informe a data de abertura no painel do Nexa para usar o teto proporcional.';
+export const DICA_CNPJ_ANTIGO = 'Se o CNPJ já existia antes de virar MEI, informe a data do CNPJ.';
+
+/** "08/2026" a partir de "2026-08-15". */
+export function mesAnoAbertura(data: string): string {
+  return `${data.slice(5, 7)}/${data.slice(0, 4)}`;
+}
+
+/** Abertura num ano posterior ao consultado: o teto não é calculado. */
+export function aberturaDepoisDoAno(data: string | null | undefined, ano: number): boolean {
+  return !!data && Number(String(data).slice(0, 4)) > ano;
+}
+
+/**
+ * Valida a data digitada no painel (AAAA-MM-DD); `hoje` em São Paulo.
+ * Devolve a mensagem de erro, ou null quando a data serve.
+ */
+export function validarDataAbertura(data: string, hoje: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data ?? ''))) return 'Informe uma data válida.';
+  const d = new Date(`${data}T12:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== data) return 'Informe uma data válida.';
+  if (data < '1900-01-01') return 'Informe uma data válida.';
+  if (data > hoje) return 'A data de abertura não pode ser no futuro.';
+  return null;
+}
+
+/** Frases que acompanham o teto: proporcional, falta de data, previsão, data posterior. */
+export function notasTeto(det: TetoDetalhe | null | undefined, ano: number, canal: 'painel' | 'bot' = 'painel'): string[] {
+  if (!det) return [];
+  const notas: string[] = [];
+  if (aberturaDepoisDoAno(det.data_abertura, ano)) {
+    notas.push(`A data de abertura informada é depois de ${ano}; confira a data.`);
+    return notas;
+  }
+  if (det.proporcional && det.data_abertura) {
+    notas.push(`Teto proporcional: MEI aberto em ${mesAnoAbertura(det.data_abertura)}.`);
+  }
+  if (!det.data_abertura) notas.push(canal === 'bot' ? DICA_SEM_DATA_BOT : DICA_SEM_DATA);
+  if (det.previsao && det.teto != null) notas.push(RESSALVA_PREVISAO);
+  return notas;
+}
 
 export interface FaturamentoMei {
   recebido: number;
@@ -45,13 +116,31 @@ const num = (v: unknown) => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
-/** Resume o faturamento contra o teto. `null` sem teto cadastrado para o ano. */
-export function resumirTeto(f: FaturamentoMei | null | undefined): ResumoTeto | null {
+/**
+ * total > teto × (1 + tol), em inteiros (centavos × pontos-base), como o banco
+ * faz em numeric: arredondar o limite para centavos erraria por 1 centavo
+ * (ex.: teto 82.500,03 → limite 99.000,036; 99.000,04 já passou).
+ */
+function passouDaTolerancia(total: number, teto: number, tol: number): boolean {
+  const totalC = Math.round(total * 100);
+  const tetoC = Math.round(teto * 100);
+  const tolBp = Math.round(tol * 10000);
+  return totalC * 10000 > tetoC * (10000 + tolBp);
+}
+
+/**
+ * Resume o faturamento contra o teto. `null` sem teto cadastrado para o ano.
+ * `tolerancia` (0,20 da config_oficial) liga o nível 'excesso': ACIMA de
+ * teto × (1 + tolerância); exatamente 120% ainda é 'estourou'.
+ */
+export function resumirTeto(f: FaturamentoMei | null | undefined, tolerancia?: number | null): ResumoTeto | null {
   const teto = num(f?.teto);
   if (!f || teto === 0) return null;
   const aReceber = num(f.a_receber);
   const total = Math.round((num(f.recebido) + aReceber) * 100) / 100;
   const razao = total / teto;
+  const tolN = Number(tolerancia);
+  const tol = tolerancia != null && Number.isFinite(tolN) && tolN > 0 ? tolN : null;
   return {
     total,
     aReceber,
@@ -59,7 +148,8 @@ export function resumirTeto(f: FaturamentoMei | null | undefined): ResumoTeto | 
     percentual: Math.floor(razao * 100),
     falta: Math.max(0, Math.round((teto - total) * 100) / 100),
     excesso: Math.max(0, Math.round((total - teto) * 100) / 100),
-    nivel: razao >= 1 ? 'estourou' : razao >= 0.8 ? 'atencao' : 'ok',
+    nivel: tol != null && passouDaTolerancia(total, teto, tol) ? 'excesso'
+      : razao >= 1 ? 'estourou' : razao >= 0.8 ? 'atencao' : 'ok',
   };
 }
 
@@ -77,12 +167,15 @@ export function textoTeto(ano: number, r: ResumoTeto): string {
   return base + resto + receber;
 }
 
-/** Texto do alerta de 80% ou 100% (RF-015), sempre com o aviso do contador. */
-export function textoAlertaTeto(nivel: 80 | 100, ano: number, faturamento: number, teto: number, mostrarValores = true): string {
+/** Texto do alerta de 80%, 100% ou 120% (RF-015, textos do PRD v1.7). */
+export function textoAlertaTeto(nivel: NivelAlerta, ano: number, faturamento: number, teto: number, mostrarValores = true): string {
   // "Ocultar valores" do painel também vale para o alerta.
   const reais = (v: number) => formatMoney(v, mostrarValores).replace(/\u00a0/g, ' ');
+  if (nivel === 120) {
+    return `Seu faturamento (${reais(faturamento)}) passou de 120% do limite de ${ano}. Nessa situação, a saída do MEI pode valer desde o início do ano (ou desde a abertura) e há impostos a recalcular. Procure seu contador logo. Isto não é orientação tributária.`;
+  }
   const corpo = nivel === 100
-    ? `Seu MEI passou do teto de ${reais(teto)} em ${ano}: o faturamento chegou a ${reais(faturamento)}. Passar do limite pode tirar a empresa do MEI.`
+    ? `Seu MEI chegou a ${reais(faturamento)}, o limite de ${reais(teto)} de ${ano}. Se passar do limite, a lei pede que você comunique a saída do MEI até o fim do mês seguinte e pague a diferença sobre o que passou.`
     : `Seu MEI chegou a 80% do teto de ${reais(teto)} em ${ano}: o faturamento está em ${reais(faturamento)}. Faltam ${reais(Math.max(0, teto - faturamento))}.`;
   return `${corpo} ${AVISO_CONTADOR}`;
 }

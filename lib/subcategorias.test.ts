@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   SUBCATEGORIAS,
   normalizarSubcategoria,
+  temFaturaNoMes,
   subcategoriaSugerida,
   vocabularioParaPrompt,
   resumoPorSubcategoria,
@@ -167,5 +168,20 @@ describe('vocabularioParaPrompt', () => {
     for (const s of SUBCATEGORIAS) {
       expect(texto).toContain(`"${s}"`);
     }
+  });
+});
+
+describe('temFaturaNoMes', () => {
+  it('é verdade com uma despesa em Cartões', () => {
+    expect(temFaturaNoMes([{ type: 'expense', category: 'Cartões' }])).toBe(true);
+  });
+
+  it('é falso só com o DAS do MEI', () => {
+    expect(temFaturaNoMes([{ type: 'expense', category: 'Impostos e DAS' }])).toBe(false);
+  });
+
+  it('ignora receita em Cartões e lista vazia', () => {
+    expect(temFaturaNoMes([{ type: 'income', category: 'Cartões' }])).toBe(false);
+    expect(temFaturaNoMes([])).toBe(false);
   });
 });

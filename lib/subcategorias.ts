@@ -298,3 +298,16 @@ export function resumoPorSubcategoria(
     }))
     .sort((a, b) => b.total - a.total);
 }
+
+/**
+ * O mês tem fatura de cartão lançada (categoria `Cartões`)? É o único caso em
+ * que o aviso "as despesas não estão separadas" do "Onde foi o dinheiro" ajuda:
+ * a fatura pode ser aberta compra por compra. Sem fatura (ex.: o MEI só com o
+ * DAS), o aviso não tem o que oferecer e o card some — decisão do dono,
+ * 17/12/2026.
+ */
+export function temFaturaNoMes(
+  transacoes: Array<{ type?: string; category?: string | null }>,
+): boolean {
+  return transacoes.some((t) => t?.type === 'expense' && t.category === 'Cartões');
+}

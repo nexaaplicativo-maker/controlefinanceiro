@@ -8,7 +8,7 @@ import { supabase } from "../lib/supabase";
 import { hojeEmSaoPaulo } from "../lib/data";
 import { formatMoney } from "../lib/format";
 import { parseValorBR } from "../lib/whatsapp-lancamento";
-import { ROTULO_ATIVIDADE, valorDasSugerido, type AtividadeMei, type LinhaConfig } from "../lib/config-oficial";
+import { ROTULO_ATIVIDADE, feriadosBancarios, valorDasSugerido, type AtividadeMei, type LinhaConfig } from "../lib/config-oficial";
 import {
   avisoDas,
   competenciasRecentes,
@@ -33,7 +33,7 @@ const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 /**
  * DAS do MEI no painel (RF-016, sem WhatsApp): aviso a partir do dia 15,
  * "Paguei o DAS" (lança em "Impostos e DAS" e marca a competência) ou "Já
- * lancei, só marcar", e a faixa nov/26–abr/27 do perdão. Informativo: não é
+ * lancei, só marcar", e a faixa jan–jun/27 do perdão (Portaria RFB/PGFN 740/2026). Informativo: não é
  * orientação tributária.
  */
 export function DasCard({
@@ -67,8 +67,9 @@ export function DasCard({
       supabase.from("das_pagamentos").select("competencia").eq("perfil_id", perfil.id),
     ]).then(([cfg, pg]) => {
       if (!vivo) return;
-      if (cfg.data) setConfig(cfg.data as LinhaConfig[]);
-      if (pg.error) { setErroCarga(true); return; }
+      // Sem a config não há feriados: o vencimento sairia um dia cedo demais.
+      if (cfg.error || pg.error) { setErroCarga(true); return; }
+      setConfig((cfg.data ?? []) as LinhaConfig[]);
       setErroCarga(false);
       setPagas((pg.data ?? []).map((p: { competencia: string }) => p.competencia));
       setCarregado(true);
@@ -107,39 +108,24 @@ export function DasCard({
     if (!lancar && valor.trim() && centavos === null) { setErroValor("Valor inválido. Deixe vazio se não souber."); return; }
     setSalvando(lancar ? "lancar" : "marcar");
 
-    let transactionId: string | null = null;
-    if (lancar) {
-      const { data, error } = await supabase
-        .from("transactions")
-        .insert({
-          user_id: userId,
-          perfil_id: perfil.id,
-          title: `DAS ${rotuloCompetencia(competencia)}`,
-          amount: (centavos as number) / 100,
-          type: "expense",
-          category: "Impostos e DAS",
-          date: hoje,
-          is_paid: true,
-        })
-        .select("id")
-        .single();
-      if (error || !data) { setSalvando(null); toast("Não consegui lançar o DAS. Tente de novo.", "error"); return; }
-      transactionId = data.id;
-    }
-
-    const { error } = await supabase.from("das_pagamentos").insert({
-      user_id: userId,
-      perfil_id: perfil.id,
-      competencia,
-      transaction_id: transactionId,
-      valor: centavos === null ? null : centavos / 100,
+    // Uma gravação só (RPC registrar_das): o lançamento e a marcação entram
+    // juntos ou nenhum entra. Antes eram 2 inserts e um "desfazer" pelo
+    // navegador, que deixava o lançamento solto se a conexão caísse no meio.
+    const { error } = await supabase.rpc("registrar_das", {
+      p_user: userId,
+      p_perfil: perfil.id,
+      p_competencia: competencia,
+      p_valor: centavos === null ? null : centavos / 100,
+      p_lancar: lancar,
+      p_data: hoje,
     });
     if (error) {
-      // Sem a marcação, o lançamento solto confundiria: desfaz.
-      if (transactionId) await supabase.from("transactions").delete().eq("id", transactionId).eq("user_id", userId);
       setSalvando(null);
+      const jaPago = error.message?.includes("das_ja_pago");
       toast(
-        error.code === "23505" ? `O DAS de ${rotuloCompetencia(competencia)} já está marcado como pago.` : "Não consegui marcar o DAS. Tente de novo.",
+        jaPago
+          ? `O DAS de ${rotuloCompetencia(competencia)} já está marcado como pago.`
+          : lancar ? "Não consegui lançar o DAS. Tente de novo." : "Não consegui marcar o DAS. Tente de novo.",
         "error",
       );
       return;
@@ -151,8 +137,9 @@ export function DasCard({
     if (lancar) onLancado();
   };
 
-  const aviso = carregado ? avisoDas(hoje, pagas) : null;
-  const janela = statusJanelaPerdao(hoje, pagas);
+  const feriados = feriadosBancarios(config);
+  const aviso = carregado ? avisoDas(hoje, pagas, feriados) : null;
+  const janela = statusJanelaPerdao(hoje, pagas, feriados);
   const campo = "w-full rounded-field border border-white/10 bg-black/30 px-4 py-3 text-ink focus:border-brand focus:outline-none";
 
   return (
@@ -268,7 +255,7 @@ export function DasCard({
       ) : null}
 
       {carregado && <div className="mt-5">
-        <p className="text-xs text-ink-3">Perdão de dívidas do MEI: exige o DAS em dia de nov/26 a abr/27.</p>
+        <p className="text-xs text-ink-3">Perdão de dívidas do MEI: exige o DAS em dia de jan a jun/27 (vencimentos de fev a jul/27). Atrasar cancela o perdão.</p>
         <ul className="mt-2 grid grid-cols-3 gap-2 xs:grid-cols-6">
           {janela.map((m) => (
             <li key={m.competencia} className={`rounded-field border px-2 py-1.5 text-center text-xs ${ESTILO_SITUACAO[m.situacao]}`}>

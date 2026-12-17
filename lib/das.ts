@@ -3,15 +3,24 @@ import { parseValorBR } from './whatsapp-lancamento';
 /**
  * Regras do DAS-MEI no painel (RF-016). Datas como texto `AAAA-MM-DD`, para não
  * depender do fuso do aparelho. Competência = mês de referência, sempre dia 1;
- * o DAS dela vence no dia 20 do mês seguinte.
+ * o DAS dela vence no dia 20 do mês seguinte ou, sem expediente bancário
+ * nesse dia, no PRÓXIMO DIA ÚTIL (Manual do PGMEI, Receita Federal). Os
+ * feriados bancários nacionais vêm da `config_oficial` (chave
+ * `feriado_bancario`); feriado municipal não entra (decisão do dono, 17/12/2026).
  */
 
 /** Dia a partir do qual o painel avisa (decisão de 16/12/2026). */
 export const DIA_AVISO_DAS = 15;
 export const DIA_VENCIMENTO_DAS = 20;
 
-/** Meses que o perdão de dívidas exige em dia: nov/2026 a abr/2027 (texto informativo). */
-export const JANELA_PERDAO = ['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01'] as const;
+/**
+ * Competências que o perdão de dívidas do MEI exige em dia: jan a jun/2027
+ * (vencimentos de fev a jul/2027). Fonte: Portaria Conjunta RFB/PGFN 740/2026,
+ * art. 10, e PGFN. Atraso cancela o perdão. Até 17/12/2026 o app dizia
+ * nov/2026–abr/2027 — corrigido após a auditoria do especialista-financas.
+ * Texto informativo; não é orientação tributária.
+ */
+export const JANELA_PERDAO = ['2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01', '2027-06-01'] as const;
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
@@ -26,8 +35,24 @@ export function competenciaPadrao(hoje: string): string {
   return somarMes(`${hoje.slice(0, 7)}-01`, -1);
 }
 
-export function vencimentoDas(competencia: string): string {
-  return `${somarMes(competencia, 1).slice(0, 8)}${DIA_VENCIMENTO_DAS}`;
+/** `true` em sábado, domingo ou feriado da lista. */
+function semExpediente(data: string, feriados: readonly string[]): boolean {
+  const [a, m, d] = data.split('-').map(Number);
+  const dia = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+  return dia === 0 || dia === 6 || feriados.includes(data);
+}
+
+function somarDia(data: string, delta: number): string {
+  const [a, m, d] = data.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d + delta)).toISOString().slice(0, 10);
+}
+
+/** Dia 20 do mês seguinte, empurrado para o próximo dia útil. */
+export function vencimentoDas(competencia: string, feriados: readonly string[] = []): string {
+  let data = `${somarMes(competencia, 1).slice(0, 8)}${DIA_VENCIMENTO_DAS}`;
+  // Teto de segurança: nunca há mais que alguns dias seguidos sem expediente.
+  for (let i = 0; i < 10 && semExpediente(data, feriados); i++) data = somarDia(data, 1);
+  return data;
 }
 
 /** "nov/26". */
@@ -45,11 +70,11 @@ export interface AvisoDas {
  * Aviso do painel: a partir do dia 15, se a competência que vence neste mês
  * não está paga. Antes do dia 15 não avisa.
  */
-export function avisoDas(hoje: string, pagas: readonly string[]): AvisoDas | null {
+export function avisoDas(hoje: string, pagas: readonly string[], feriados: readonly string[] = []): AvisoDas | null {
   if (Number(hoje.slice(8, 10)) < DIA_AVISO_DAS) return null;
   const competencia = competenciaPadrao(hoje);
   if (pagas.includes(competencia)) return null;
-  const vencimento = vencimentoDas(competencia);
+  const vencimento = vencimentoDas(competencia, feriados);
   return { competencia, vencimento, atrasado: hoje > vencimento };
 }
 
@@ -59,11 +84,12 @@ export type SituacaoDas = 'pago' | 'pendente' | 'a_vencer';
 export function statusJanelaPerdao(
   hoje: string,
   pagas: readonly string[],
+  feriados: readonly string[] = [],
 ): { competencia: string; rotulo: string; situacao: SituacaoDas }[] {
   return JANELA_PERDAO.map((competencia) => ({
     competencia,
     rotulo: rotuloCompetencia(competencia),
-    situacao: pagas.includes(competencia) ? 'pago' : hoje > vencimentoDas(competencia) ? 'pendente' : 'a_vencer',
+    situacao: pagas.includes(competencia) ? 'pago' : hoje > vencimentoDas(competencia, feriados) ? 'pendente' : 'a_vencer',
   }));
 }
 

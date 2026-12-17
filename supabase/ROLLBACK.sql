@@ -25,6 +25,30 @@
 
 
 -- =============================================================================
+-- Reverter 2026-12-18-das-gravacao-unica.sql
+--   ANTES: volte o código do painel (DasCard) e do bot (pagarDas) para o
+--   insert direto; senão o registro do DAS quebra (a RPC some).
+--   Perde: o vínculo guardado dos lançamentos de DAS apagados (o Desfazer
+--   deixa de religar) e os feriados bancários (o vencimento do DAS volta a
+--   ignorar feriados). Lançamentos e competências pagas não mudam.
+-- =============================================================================
+-- begin;
+-- drop trigger if exists trg_transactions_das_religa on public.transactions;
+-- drop trigger if exists trg_transactions_das_guarda_removido on public.transactions;
+-- drop function if exists public.transactions_das_religa();
+-- drop function if exists public.transactions_das_guarda_removido();
+-- drop function if exists public.registrar_das(uuid, uuid, date, numeric, boolean, date, text, text);
+-- drop index if exists public.das_pagamentos_transaction_id_removido_idx;
+-- alter table public.das_pagamentos drop column if exists transaction_id_removido;
+-- delete from public.config_oficial where chave = 'feriado_bancario';
+-- update public.config_oficial
+--    set previsao = false,
+--        fonte = replace(fonte, ' Condicionado à lei orçamentária (LC 238/2026, art. 3º). [PREVISÃO]', '')
+--  where chave = 'teto_mei' and vigencia_inicio = date '2028-01-01' and previsao = true;
+-- commit;
+
+
+-- =============================================================================
 -- Reverter 2026-12-18-teto-mei-exibido.sql
 --   Perde: quais alertas de teto o usuário já viu (exibido_em). Para voltar ao
 --   comportamento anterior, rode de novo a seção 3a de

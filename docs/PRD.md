@@ -1,5 +1,5 @@
 # PRD — Nexa (assistente financeiro no WhatsApp para MEI, PJ e PF)
-Versão: 1.5 | Atualizado em: 2026-12-17 | Status: Aprovado (v1.5, 17/12/2026) — itens marcados [PENDENTE] seguem em aberto
+Versão: 1.6 | Atualizado em: 2026-12-17 | Status: Aprovado (v1.6, 17/12/2026) — itens marcados [PENDENTE] seguem em aberto
 
 > Este PRD é a fonte da verdade de ESCOPO. A fonte da verdade TÉCNICA continua sendo
 > `CONTEXTO-IA.md` (schema, segurança, comandos). Em conflito sobre "o que fazer", vale este PRD;
@@ -27,7 +27,7 @@ O Nexa informa e alerta; não calcula imposto, não recomenda regime, não emite
 1. **3 perfis separados (PF/MEI/PJ)** no mesmo número de WhatsApp; nada se mistura, e a
    transferência empresa→pessoa não conta em dobro.
 2. **Alertas de 2027:** termômetro do teto do MEI, lembrete do DAS (perdão de dívidas exige DAS
-   em dia de nov/2026 a abr/2027), relatório de gastos dedutíveis para o IR.
+   em dia nas competências de jan a jun/2027, vencimentos de fev a jul/2027), relatório de gastos dedutíveis para o IR.
 3. **Zero app para instalar:** lançar é mandar mensagem ou áudio.
 4. Valores oficiais vêm de uma tabela de configuração versionada por vigência, nunca do código.
 5. **Cofre "manda a foto que eu guardo":** uma mensagem resolve lançamento + comprovante + IR.
@@ -332,8 +332,11 @@ orientação tributária; fale com seu contador".
 **RF-016 DAS: registro e lembrete mensal (Must)** *[registro e aviso no painel implementados 17/12/2026; lembrete por WhatsApp aguarda a Meta]* — `paguei das` registra saída no perfil MEI
 (valor da configuração para a atividade do MEI, editável na confirmação), categoria de impostos, e
 marca a competência como paga. Lembrete mensal por template (pago) para quem tem perfil MEI e não
-marcou o DAS da competência. Mensagem cita que o perdão de dívidas exige DAS em dia de nov/2026 a
-abr/2027 (texto informativo). Decidido em 16/12/2026: aviso a partir do dia 15 (vencimento dia 20); a atividade do MEI (serviço, comércio, ambos ou "não sei") é perguntada ao criar o perfil; com "não sei", sugere o valor de "ambos" e avisa para conferir no app MEI. Também é possível marcar a competência como paga sem criar lançamento ("Já lancei, só marcar como pago"), para não contar a saída em dobro.
+marcou o DAS da competência. Mensagem cita que o perdão de dívidas exige DAS em dia nas competências de jan a jun/2027,
+com vencimentos de fev a jul/2027 (texto informativo; corrigido em 17/12/2026 — antes dizia nov/2026 a abr/2027 —
+conforme a Portaria Conjunta RFB/PGFN 740/2026, art. 10; atraso cancela o perdão). Vencimento: dia 20 do mês
+seguinte ou, sem expediente bancário, o próximo dia útil (Manual do PGMEI); feriados bancários nacionais na
+`config_oficial`; feriado municipal não entra (decisão do dono, 17/12/2026). MEI caminhoneiro (DAS de 12%) fica no backlog. Decidido em 16/12/2026: aviso a partir do dia 15 (vencimento dia 20); a atividade do MEI (serviço, comércio, ambos ou "não sei") é perguntada ao criar o perfil; com "não sei", sugere o valor de "ambos" e avisa para conferir no app MEI. Também é possível marcar a competência como paga sem criar lançamento ("Já lancei, só marcar como pago"), para não contar a saída em dobro.
 - Dado o DAS de dezembro marcado como pago, então não recebe lembrete de dezembro.
 - Dado usuário sem perfil MEI, então nunca recebe lembrete de DAS.
 - Dado o usuário que responder "parar lembretes", então para de recebê-los (opt-out obrigatório).
@@ -390,7 +393,7 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 | Jan/2027 | Lançamento (exige decisão de gateway ou cobrança manual — pergunta 5); migração para o Supabase Pro; Entrega 2B (cofre, RF-027/028/031/032) |
 | Jan–fev/2027 | RF-014 e RF-015 (teto e alertas, com proporcional pela data de abertura) |
 | Fev–mar/2027 | Entrega 4 (RF-018 dedutíveis, RF-029 Pasta do IR, RF-030 garantias) |
-| Abr/2027 | Campanha "DAS em dia" (fim da janela do perdão) |
+| Jul/2027 | Campanha "DAS em dia" (fim da janela do perdão: competência jun/2027 vence em 20/07/2027) |
 | Mai–jun/2027 | PJ pequena (Roadmap) |
 
 ## 6. FORA DO ESCOPO (MVP)
@@ -509,6 +512,7 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 | Versão | Data | Mudança |
 |---|---|---|
 | 1.0 | 2026-12-14 | Criação. Nova direção: assistente no WhatsApp com perfis PF/MEI/PJ e alertas de 2027. RF-001 a RF-019. |
+| 1.6 | 2026-12-17 | Auditoria do especialista-financas, aprovada pelo dono: janela do perdão corrigida para as competências jan–jun/2027 (Portaria RFB/PGFN 740/2026); vencimento do DAS no próximo dia útil (feriados bancários nacionais; municipal não); teto 2028 vira previsão (condicionado ao orçamento). Backlog: MEI caminhoneiro, feriado municipal. Próxima entrega: teto proporcional e aviso em 120% (faixa de 20% da LC 123, art. 18-A §§ 7º–8º). |
 | 1.5 | 2026-12-17 | Dono decidiu RF-014/015: faturamento conta entradas recebidas e a receber; alerta não repete no ano; pulo direto para 100% avisa só o 100%; alerta do painel aparece só no painel até a Meta. Valores de 2026 na `config_oficial` confirmados (salário mínimo R$ 1.621, teto R$ 81.000). |
 | 1.4 | 2026-12-15 | Dono decidiu (análise 2027): entram o cofre pelo WhatsApp (nova Entrega 2B: RF-027 cofre, RF-028 limite 1 GB pago/100 MB trial e retenção de 90 dias só leitura após o trial, RF-031 avisos de carona, RF-032 CNPJ alfanumérico e data de abertura do MEI ligados ao RF-014), Pasta do IR (RF-029) e garantias (RF-030: nota > R$ 200 ou "garantia", aviso 30 dias antes, sem template). RF-018 vira Must com consentimento de dado de saúde. RF-013/016 antecipados para antes do lançamento; RF-014/015 em jan–fev. Template pago só para DAS e teto 80%/100%. Sem plano grátis. Migração para o Supabase Pro antes da 2B. D e G no backlog. Leitura de foto sai do Fora do escopo. Premissas 9–10. |
 | 1.3 | 2026-12-15 | Dono decidiu o painel por perfil: nova Entrega 1B (antes da Entrega 2) com RF-020 a RF-026 — tela de escolha de perfil, seletor no topo, "Tudo junto" só consulta, criar MEI/PJ no painel, versão de empresa, lançamento no perfil ativo, categorias de empresa provisórias. RF-017 parcialmente antecipado. Meta/WhatsApp e domínio ficam para o fim. Premissas 7–8 e pergunta 8 novas. |

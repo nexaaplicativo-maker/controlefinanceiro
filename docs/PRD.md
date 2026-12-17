@@ -1,5 +1,5 @@
 # PRD — Nexa (assistente financeiro no WhatsApp para MEI, PJ e PF)
-Versão: 1.6 | Atualizado em: 2026-12-17 | Status: Aprovado (v1.6, 17/12/2026) — itens marcados [PENDENTE] seguem em aberto
+Versão: 1.7 | Atualizado em: 2026-12-17 | Status: Aprovado (v1.7, 17/12/2026) — itens marcados [PENDENTE] seguem em aberto
 
 > Este PRD é a fonte da verdade de ESCOPO. A fonte da verdade TÉCNICA continua sendo
 > `CONTEXTO-IA.md` (schema, segurança, comandos). Em conflito sobre "o que fazer", vale este PRD;
@@ -50,7 +50,7 @@ Custos variáveis a monitorar (contexto, não funcionalidade): mensagens recebid
 grátis; respostas dentro da janela de 24h a partir da mensagem do usuário têm cota gratuita (dono
 informou 1.000/mês por número — **confirmar na tabela vigente da Meta**); mensagens iniciadas pelo
 Nexa fora da janela exigem **template aprovado e são pagas**. Decisão de 15/12/2026: template
-pago **só** para o lembrete do DAS (RF-016) e os alertas de teto em 80% e 100% (RF-015). Todo o
+pago **só** para o lembrete do DAS (RF-016) e os alertas de teto em 80%, 100% e 120% (RF-015; o de 120% entrou em 17/12/2026, v1.7, no mesmo caso permitido). Todo o
 resto vai de carona numa resposta dentro da janela de 24h (RF-031), no painel ou no e-mail.
 
 ## 5. Escopo do MVP (30 dias, dividido em entregas)
@@ -171,7 +171,7 @@ Transferências entre perfis (quando RF-012 existir) não são somadas em dobro.
 
 **RF-023 Criar MEI ou PJ pelo painel (Must)** — "+ Adicionar MEI" / "+ Adicionar PJ" (na tela do
 RF-020 e no seletor do RF-021) abrem um formulário curto que cria o perfil. Campos mínimos:
-nome de exibição (obrigatório). PJ: só o nome (decidido em 15/12/2026). MEI: [PENDENTE] se pede a atividade (pergunta 4); CNPJ e data de abertura entram na Entrega 2B (RF-032).
+nome de exibição (obrigatório). PJ: só o nome (decidido em 15/12/2026). MEI: [PENDENTE] se pede a atividade (pergunta 4); CNPJ entra na Entrega 2B (RF-032); a data de abertura foi antecipada em 17/12/2026 (v1.7) como campo opcional no perfil MEI do painel (RF-032).
 - Dado usuário só com PF, quando criar um MEI, então o MEI aparece no seletor, vira o perfil ativo e o próximo login já mostra a tela do RF-020 (salvo se houver escolha salva).
 - Dado usuário que já tem MEI, então a opção "+ Adicionar MEI" não aparece e a API recusa um segundo MEI (RF-001).
 - Dado nome vazio, quando salvar, então aparece erro no campo e nada é criado.
@@ -295,6 +295,9 @@ painel, RF-023), o Nexa pergunta o CNPJ e a data de abertura; as duas aceitam "n
 ser preenchidas depois no painel. CNPJ guardado como texto, sem máscara, no formato alfanumérico
 (12 caracteres A–Z/0–9 + 2 dígitos verificadores), nunca como número. A data de abertura
 alimenta o teto proporcional (RF-014).
+*Nota v1.7 (17/12/2026, decisão do dono): a **data de abertura** foi antecipada para a entrega do
+teto proporcional — SÓ a data, campo opcional no perfil MEI do painel (editável depois). O CNPJ e a
+pergunta pelo WhatsApp ao criar o MEI continuam na Entrega 2B.*
 - Dado o CNPJ "12.ABC.345/01DE-35" (formato válido com DV correto), então é aceito e gravado sem máscara.
 - Dado um CNPJ com dígito verificador inválido, então é recusado com mensagem de erro e nada é gravado.
 - Dado "não sei" nas duas perguntas, então o MEI é criado e o painel mostra "Complete os dados do MEI".
@@ -307,6 +310,8 @@ uso do cofre aumenta no painel; um segundo usuário não consegue abrir o arquiv
 ### Entrega 3 — Regras de 2027 (teto, DAS, configuração oficial)
 *Nota v1.4: RF-013 e RF-016 são antecipados para dez/2026–jan/2027 (antes do lançamento), junto
 com a Entrega 2; RF-014 e RF-015 ficam para jan–fev/2027, depois da transferência (RF-012).*
+*Nota v1.7: RF-014/RF-015 com teto anual cheio já implementados em 17/12/2026; teto proporcional,
+data de abertura (parte do RF-032) e alerta de 120% entram na entrega seguinte (dez/2026).*
 **RF-013 Tabela de configuração oficial (Must)** *[implementado 17/12/2026; valores de 2026 e fontes a confirmar]* — Valores oficiais em tabela com chave, valor,
 início e fim de vigência, fonte (norma/URL) e data de atualização. Leitura para todos; escrita só
 admin/service role. Código nunca tem esses números fixos.
@@ -320,14 +325,31 @@ faixas do IR 2027 = **[PENDENTE]**; componentes do DAS por atividade = derivados
 MEI (sem transferências), **recebidas ou não** (decidido em 17/12/2026: o "a receber" aparece separado; confirmar o regime com o contador). Comando `teto`: "Você faturou R$ X de R$ 110.000 em 2027 (Y%). Faltam R$ Z."
 - Dado entradas de R$ 55.000 no MEI em 2027, então mostra 50%.
 - Dado usuário sem perfil MEI, então explica que o teto é do MEI e oferece criar o perfil.
-- Teto proporcional para MEI aberto no meio do ano: Should; usa a data de abertura do RF-032 (decidido em 15/12/2026). Regra de cálculo do proporcional vem da `config_oficial` **[CONFIRMAR com o contador]**.
+- ~~Teto proporcional: Should~~ → **Must desde v1.7 (17/12/2026)**. Regra (LC 123/2006 art. 18-A §2º e §7º III/IV; LC 238/2026 art. 2º par. único; Res. CGSN 140 art. 2º V):
+  - Só no **ano civil da abertura do CNPJ** (data de abertura do RF-032, antecipada). Nos anos seguintes, teto anual cheio.
+  - Meses = 12 − mês(abertura) + 1 (o mês de abertura conta inteiro, qualquer que seja o dia).
+  - Teto proporcional = valor mensal × meses. O valor mensal vem da `config_oficial` por vigência, chave `teto_mei_mensal_inicio` (R$ 6.750 em 2026; R$ 9.166,67 a partir de 2027 — valor fixado em lei, **não** calcular teto anual / 12). Resultado em `numeric`, 2 casas.
+  - Cartão do painel e comando `teto` mostram "teto proporcional (aberto em mm/aaaa)".
+  - MEI sem data de abertura → usa o teto anual cheio e mostra o aviso "complete a data de abertura".
+  - Data de abertura posterior ao ano consultado → não calcula o teto; pede para conferir a data.
+- Dado abertura em 15/08/2026, então o teto de 2026 é R$ 33.750,00 (6.750 × 5) e o de 2027 é R$ 110.000,00 (ano cheio).
+- Dado abertura em 31/12/2026, então o teto de 2026 é R$ 6.750,00 (1 mês).
+- Dado MEI sem data de abertura, então usa o teto cheio do ano e mostra "complete a data de abertura".
+- Dado data de abertura em 2027 e consulta do ano de 2026, então não mostra percentual e pede para conferir a data.
+- Respondido pelo agente contador em 17/12/2026 (Res. CGSN 140 lida em cópia não oficial; conferir no DOU): (a) ME/EI que optou pelo SIMEI depois da abertura usa o **teto cheio** (a opção de empresa já constituída é feita em janeiro e vale desde 1º/01; proporcional só no início de atividade, Res. 140 art. 100 §1º e art. 102). O campo do painel orienta: "se o CNPJ já existia antes de virar MEI, informe a data do CNPJ". (b) Reenquadrado em ano posterior usa o **teto cheio**. (c) Excesso de até 20%: há diferença a pagar, sem juros nem multa, em parcela única no vencimento do DAS de janeiro do ano seguinte (LC 123 art. 18-A **§10**; Res. 140 art. 115 §8º); o Nexa só informa, não calcula. (d) LC 238/2026 art. 3º: os R$ 110.000 dependem da LOA 2027 (sem confirmação oficial até 17/12/2026; a Res. CGSN 198/2026 já usa o valor). Decisão do dono: o app usa R$ 110.000 e, enquanto a linha da `config_oficial` estiver com `previsao = true`, mostra no cartão e no bot "valor previsto na LC 238/2026, sujeito à lei orçamentária". Conferir a LOA 2027 no DOU em jan/2027 e trocar a marca, sem deploy. **[CONFIRMAR com contador com CRC]**: ME aberta em 2026 que opta pelo SIMEI em jan/2027 pode ter a receita de 2026 testada (novo art. 100, a partir de 2027); fórmula exata da diferença do §10. A partir de 2027 a Res. 140 art. 2º V fala em "data de inscrição no CNPJ" (mesma data).
 
-**RF-015 Alertas de teto 80% e 100% (Must)** *[implementado 17/12/2026]* — Disparados no momento do lançamento que cruza o
+**RF-015 Alertas de teto 80%, 100% e 120% (Must)** *[80% e 100% implementados 17/12/2026; 120% e textos novos na v1.7]* — Disparados no momento do lançamento que cruza o
 limite; cada um uma única vez por ano civil por usuário. Decidido em 17/12/2026: se o faturamento cair e voltar a subir, o alerta não se repete no ano; se um lançamento pular de menos de 80% direto para 100% ou mais, sai só o alerta de 100%. **Até a Meta existir, o alerta originado no painel aparece só no próprio painel**; o template pago entra depois (a tabela `alertas_teto` guarda `template_enviado_em`). O alerta fica pendente até ser visto (fechado no painel ou mensagem do bot entregue): recarga ou falha de envio não o perdem. LGPD: o admin consegue ver o faturamento de qualquer MEI, como já vê os lançamentos — citar na Política de Privacidade. Texto informativo + "isto não é
 orientação tributária; fale com seu contador".
 - Dado faturamento de 87.000 e lançamento de 1.000, então envia o alerta de 80% (88.000 ≥ 88.000) uma vez.
 - Dado o alerta de 80% já enviado, quando outra entrada for lançada abaixo de 100%, então não reenvia.
 - Dado que o lançamento que cruza o limite veio do WhatsApp, então o alerta vai na própria resposta (sem template). Dado que veio do painel, então vai por template pago (um dos 2 casos permitidos, §4).
+- **Alerta de 120% (v1.7, 17/12/2026):** dispara quando faturamento **> 1,20 × teto** (chave `teto_mei_tolerancia_excesso` = 0,20 na `config_oficial`); exatamente 120% não dispara. Vale também sobre o teto proporcional (RF-014). Uma vez por ano civil. Se um lançamento pular direto para acima de 120%, sai só o de 120% e os de 80%/100% ficam marcados como já registrados. Mesmo canal do 80%/100% (resposta no WhatsApp, painel ou template pago no caso permitido do §4).
+- O alerta de 100% continua disparando em **≥ 100%** do teto (decisão do dono, 17/12/2026).
+- Textos (v1.7): 100% — "Seu MEI chegou a R$ X, o limite de R$ Y de [ano]. Se passar do limite, a lei pede que você comunique a saída do MEI até o fim do mês seguinte e pague a diferença sobre o que passou. Isto não é orientação tributária; fale com seu contador." 120% — "Seu faturamento (R$ X) passou de 120% do limite de [ano]. Nessa situação, a saída do MEI pode valer desde o início do ano (ou desde a abertura) e há impostos a recalcular. Procure seu contador logo. Isto não é orientação tributária."
+- Dado teto cheio de 2026 (R$ 81.000), quando o faturamento chegar a R$ 97.200,00, então não dispara o 120%; com R$ 97.200,01, dispara.
+- Dado abertura em 02/03/2027 (teto proporcional 2027 = 9.166,67 × 10 = R$ 91.666,70; 120% = R$ 110.000,04), quando o faturamento chegar a R$ 110.000,04, então não dispara o 120%; com R$ 110.000,05, dispara.
+- Dado faturamento em 70% e um lançamento que leva a 125%, então sai só o alerta de 120% (80% e 100% marcados como registrados, sem envio).
 
 **RF-016 DAS: registro e lembrete mensal (Must)** *[registro e aviso no painel implementados 17/12/2026; lembrete por WhatsApp aguarda a Meta]* — `paguei das` registra saída no perfil MEI
 (valor da configuração para a atividade do MEI, editável na confirmação), categoria de impostos, e
@@ -389,9 +411,9 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 | Quando | O quê |
 |---|---|
 | Dez/2026 | Entregas 1, 1B (painel por perfil) e 2 + RF-013 e RF-016 (DAS) antecipados → beta com 10–20 pessoas |
+| Dez/2026 (v1.7) | RF-014 teto proporcional + data de abertura no painel (parte do RF-032) + RF-015 alerta de 120% (teto cheio e 80/100% já entregues em 17/12/2026) |
 | Antes do lançamento | Configuração da Meta/WhatsApp e domínio (por último, decisão de 15/12) |
 | Jan/2027 | Lançamento (exige decisão de gateway ou cobrança manual — pergunta 5); migração para o Supabase Pro; Entrega 2B (cofre, RF-027/028/031/032) |
-| Jan–fev/2027 | RF-014 e RF-015 (teto e alertas, com proporcional pela data de abertura) |
 | Fev–mar/2027 | Entrega 4 (RF-018 dedutíveis, RF-029 Pasta do IR, RF-030 garantias) |
 | Jul/2027 | Campanha "DAS em dia" (fim da janela do perdão: competência jun/2027 vence em 20/07/2027) |
 | Mai–jun/2027 | PJ pequena (Roadmap) |
@@ -512,6 +534,7 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 | Versão | Data | Mudança |
 |---|---|---|
 | 1.0 | 2026-12-14 | Criação. Nova direção: assistente no WhatsApp com perfis PF/MEI/PJ e alertas de 2027. RF-001 a RF-019. |
+| 1.7 | 2026-12-17 | Dono decidiu: teto proporcional (RF-014) passa de Should a Must — só no ano da abertura, meses = 12 − mês + 1, valor mensal da `config_oficial` (`teto_mei_mensal_inicio`: 6.750 em 2026; 9.166,67 em 2027+), sem data usa teto cheio com aviso, data futura não calcula. Data de abertura antecipada do RF-032 (só o campo opcional no painel; CNPJ e WhatsApp seguem na 2B). RF-015 ganha alerta de 120% (> 1,20 × teto, `teto_mei_tolerancia_excesso`), uma vez por ano, também sobre o proporcional, incluso no template pago do §4; 100% continua em ≥ 100%; textos novos de 100% e 120%. Pontos a confirmar respondidos pelo agente contador (RF-014): ME que virou MEI depois e reenquadrado usam teto cheio; diferença do excesso de até 20% (§10) citada no texto do 100% (decisão do dono); teto 2027 com ressalva "sujeito à lei orçamentária" enquanto for previsão (decisão do dono). Calendário atualizado. |
 | 1.6 | 2026-12-17 | Auditoria do especialista-financas, aprovada pelo dono: janela do perdão corrigida para as competências jan–jun/2027 (Portaria RFB/PGFN 740/2026); vencimento do DAS no próximo dia útil (feriados bancários nacionais; municipal não); teto 2028 vira previsão (condicionado ao orçamento). Backlog: MEI caminhoneiro, feriado municipal. Próxima entrega: teto proporcional e aviso em 120% (faixa de 20% da LC 123, art. 18-A §§ 7º–8º). |
 | 1.5 | 2026-12-17 | Dono decidiu RF-014/015: faturamento conta entradas recebidas e a receber; alerta não repete no ano; pulo direto para 100% avisa só o 100%; alerta do painel aparece só no painel até a Meta. Valores de 2026 na `config_oficial` confirmados (salário mínimo R$ 1.621, teto R$ 81.000). |
 | 1.4 | 2026-12-15 | Dono decidiu (análise 2027): entram o cofre pelo WhatsApp (nova Entrega 2B: RF-027 cofre, RF-028 limite 1 GB pago/100 MB trial e retenção de 90 dias só leitura após o trial, RF-031 avisos de carona, RF-032 CNPJ alfanumérico e data de abertura do MEI ligados ao RF-014), Pasta do IR (RF-029) e garantias (RF-030: nota > R$ 200 ou "garantia", aviso 30 dias antes, sem template). RF-018 vira Must com consentimento de dado de saúde. RF-013/016 antecipados para antes do lançamento; RF-014/015 em jan–fev. Template pago só para DAS e teto 80%/100%. Sem plano grátis. Migração para o Supabase Pro antes da 2B. D e G no backlog. Leitura de foto sai do Fora do escopo. Premissas 9–10. |

@@ -5,10 +5,10 @@ import { motion } from "motion/react";
 import { Sparkles, CircleHelp, Check, ChevronRight, ChevronDown, ChevronUp } from "lucide-react";
 import { AI_ENABLED } from "../lib/features";
 import { formatMoney } from "../lib/format";
-import { resumoPorSubcategoria, NAO_CLASSIFICADO, type GastoPorSubcategoria } from "../lib/subcategorias";
+import { resumoPorSubcategoria, temFaturaNoMes, NAO_CLASSIFICADO, type GastoPorSubcategoria } from "../lib/subcategorias";
 
 export interface ResumoOndeFoiProps {
-  transactions: Array<{ type?: string; amount?: number; subcategoria?: string | null }>;
+  transactions: Array<{ type?: string; amount?: number; subcategoria?: string | null; category?: string | null }>;
   showValues: boolean;
   onImportar?: () => void;
   onSelecionar?: (rotulo: string) => void;
@@ -107,6 +107,11 @@ export function ResumoOndeFoi({ transactions, showValues, onImportar, onSelecion
   const semSinal = resumo.every(
     (i) => i.rotulo === 'Outros' || i.rotulo === NAO_CLASSIFICADO,
   );
+
+  // O aviso abaixo só serve para quem tem fatura de cartão no mês (dá para
+  // abrir compra por compra). Sem fatura — ex.: o MEI só com o DAS — o card
+  // some em vez de sugerir ler uma fatura que não existe.
+  if (semSinal && !temFaturaNoMes(transactions)) return null;
 
   if (semSinal) {
     return (

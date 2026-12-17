@@ -25,6 +25,25 @@
 
 
 -- =============================================================================
+-- Reverter 2026-12-17-valores-oficiais-2026.sql
+--   Só dados de referência, nenhum dado de cliente. Sem o salário mínimo de
+--   2026, o DAS de nov e dez/26 volta a ficar sem sugestão de valor.
+-- =============================================================================
+-- begin;
+-- delete from public.config_oficial
+--  where (chave, vigencia_inicio) in (('salario_minimo', date '2026-01-01'),
+--                                     ('teto_mei',       date '2026-01-01'));
+-- update public.config_oficial
+--    set valor = 1741,
+--        fonte = 'Previsão informada pelo dono (PRD v1.4, RF-013). [PREVISÃO] até o decreto do salário mínimo de 2027'
+--  where chave = 'salario_minimo' and vigencia_inicio = date '2027-01-01';
+-- update public.config_oficial
+--    set fonte = 'Informado pelo dono (PRD v1.4, RF-013). [CONFIRMAR norma oficial antes do lançamento]'
+--  where chave = 'teto_mei' and vigencia_inicio in (date '2027-01-01', date '2028-01-01');
+-- commit;
+
+
+-- =============================================================================
 -- [DESTRUTIVO] Reverter 2026-12-17-entrega2-transferencia-das.sql
 --   Perde: competências do DAS marcadas como pagas, a atividade dos MEIs, a
 --   tabela config_oficial e a LIGAÇÃO entre as pernas das transferências.

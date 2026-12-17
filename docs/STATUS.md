@@ -1,8 +1,18 @@
 # Status
 
 ## Em andamento
-- **Entrega 2 sem Meta (RF-012, RF-013, RF-016)**, branch
-  `feature/rf-012-013-016-transferencia-das`. SQL `2026-12-17-entrega2-transferencia-das.sql`
+- **Valores oficiais de 2026** (17/12/2026), SQL
+  `2026-12-17-valores-oficiais-2026.sql` **aplicado e conferido**: salário
+  mínimo 2026 = R$ 1.621 (Decreto 12.797/2025) e teto MEI 2026 = R$ 81.000; o
+  DAS de nov e dez/26 já sugere valor (R$ 82,05 / 86,05 / 87,05). Salário
+  mínimo 2027 = R$ 1.743, **ainda previsão** — trocar `previsao` para false
+  quando o decreto sair. Fonte do teto 2027/2028 = LC 238/2026. Os valores de
+  2026 ficam de propósito (decisão do dono): o app escolhe pela data.
+- **"Onde foi o dinheiro" só avisa com fatura** (17/12/2026), PR #18 em
+  produção (`e38c170`): sem despesa em Cartões e sem nada classificado, o card
+  some (ex.: MEI só com o DAS).
+- **Entrega 2 sem Meta (RF-012, RF-013, RF-016)**, PR #17 **em produção**
+  desde 16/12/2026 (`516f8ed`), testada pelo dono. SQL `2026-12-17-entrega2-transferencia-das.sql`
   **aplicado e conferido** (10 consultas), mais o ajuste "negar por padrão" em
   `criar_transferencia`. Painel: "Transferir" no seletor de perfis, apagar/desfazer
   em par, atividade do MEI, `DasCard` (aviso dia 15, "Paguei o DAS", "Já lancei,
@@ -16,8 +26,8 @@
   `das_pagamentos.transaction_id`; (3) insert direto em `transactions` aceita
   `source`/`external_id` do cliente (só afeta os próprios dados); (4) métricas
   agregadas (`mcp/`, `2026-10-01-admin-stats`, `advisor-context`) ainda contam as
-  pernas; (5) valores de 2026 (salário mínimo) e fontes da `config_oficial`
-  a confirmar — sem eles, o DAS de nov e dez/26 não tem sugestão.
+  pernas; (5) ~~valores de 2026 e fontes da `config_oficial`~~ resolvido em
+  17/12/2026 (ver "Valores oficiais de 2026"); falta só o decreto de 2027.
 - **Nome do usuário na saudação** (16/12/2026), branch `feat/nome-usuario`.
   Sem SQL: o nome fica em `user_metadata.full_name`, o mesmo campo que o
   cadastro pelo WhatsApp já gravava e que o Google preenche sozinho. O

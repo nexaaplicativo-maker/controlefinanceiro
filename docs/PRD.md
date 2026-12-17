@@ -1,5 +1,5 @@
 # PRD — Nexa (assistente financeiro no WhatsApp para MEI, PJ e PF)
-Versão: 1.4 | Atualizado em: 2026-12-15 | Status: Aprovado (v1.4, 15/12/2026) — itens marcados [PENDENTE] seguem em aberto
+Versão: 1.5 | Atualizado em: 2026-12-17 | Status: Aprovado (v1.5, 17/12/2026) — itens marcados [PENDENTE] seguem em aberto
 
 > Este PRD é a fonte da verdade de ESCOPO. A fonte da verdade TÉCNICA continua sendo
 > `CONTEXTO-IA.md` (schema, segurança, comandos). Em conflito sobre "o que fazer", vale este PRD;
@@ -316,14 +316,14 @@ faixas do IR 2027 = **[PENDENTE]**; componentes do DAS por atividade = derivados
 - Dado o teto de 2028 cadastrado com vigência 01/01/2028, quando a data for 31/12/2027, então o termômetro usa R$ 110.000.
 - Dado um valor alterado na tabela, então o próximo cálculo usa o novo valor sem deploy.
 
-**RF-014 Termômetro do teto MEI (Must)** — Faturamento do ano civil = soma das ENTRADAS do perfil
-MEI (sem transferências). Comando `teto`: "Você faturou R$ X de R$ 110.000 em 2027 (Y%). Faltam R$ Z."
+**RF-014 Termômetro do teto MEI (Must)** *[implementado 17/12/2026: cartão no painel do MEI e comando `teto` no bot (aguarda a Meta); teto anual cheio, proporcional fica para depois]* — Faturamento do ano civil = soma das ENTRADAS do perfil
+MEI (sem transferências), **recebidas ou não** (decidido em 17/12/2026: o "a receber" aparece separado; confirmar o regime com o contador). Comando `teto`: "Você faturou R$ X de R$ 110.000 em 2027 (Y%). Faltam R$ Z."
 - Dado entradas de R$ 55.000 no MEI em 2027, então mostra 50%.
 - Dado usuário sem perfil MEI, então explica que o teto é do MEI e oferece criar o perfil.
 - Teto proporcional para MEI aberto no meio do ano: Should; usa a data de abertura do RF-032 (decidido em 15/12/2026). Regra de cálculo do proporcional vem da `config_oficial` **[CONFIRMAR com o contador]**.
 
-**RF-015 Alertas de teto 80% e 100% (Must)** — Disparados no momento do lançamento que cruza o
-limite; cada um uma única vez por ano civil por usuário. Texto informativo + "isto não é
+**RF-015 Alertas de teto 80% e 100% (Must)** *[implementado 17/12/2026]* — Disparados no momento do lançamento que cruza o
+limite; cada um uma única vez por ano civil por usuário. Decidido em 17/12/2026: se o faturamento cair e voltar a subir, o alerta não se repete no ano; se um lançamento pular de menos de 80% direto para 100% ou mais, sai só o alerta de 100%. **Até a Meta existir, o alerta originado no painel aparece só no próprio painel**; o template pago entra depois (a tabela `alertas_teto` guarda `template_enviado_em`). Texto informativo + "isto não é
 orientação tributária; fale com seu contador".
 - Dado faturamento de 87.000 e lançamento de 1.000, então envia o alerta de 80% (88.000 ≥ 88.000) uma vez.
 - Dado o alerta de 80% já enviado, quando outra entrada for lançada abaixo de 100%, então não reenvia.
@@ -509,6 +509,7 @@ Cobrança automática, checkout e recibos: fora até o gateway ser decidido.
 | Versão | Data | Mudança |
 |---|---|---|
 | 1.0 | 2026-12-14 | Criação. Nova direção: assistente no WhatsApp com perfis PF/MEI/PJ e alertas de 2027. RF-001 a RF-019. |
+| 1.5 | 2026-12-17 | Dono decidiu RF-014/015: faturamento conta entradas recebidas e a receber; alerta não repete no ano; pulo direto para 100% avisa só o 100%; alerta do painel aparece só no painel até a Meta. Valores de 2026 na `config_oficial` confirmados (salário mínimo R$ 1.621, teto R$ 81.000). |
 | 1.4 | 2026-12-15 | Dono decidiu (análise 2027): entram o cofre pelo WhatsApp (nova Entrega 2B: RF-027 cofre, RF-028 limite 1 GB pago/100 MB trial e retenção de 90 dias só leitura após o trial, RF-031 avisos de carona, RF-032 CNPJ alfanumérico e data de abertura do MEI ligados ao RF-014), Pasta do IR (RF-029) e garantias (RF-030: nota > R$ 200 ou "garantia", aviso 30 dias antes, sem template). RF-018 vira Must com consentimento de dado de saúde. RF-013/016 antecipados para antes do lançamento; RF-014/015 em jan–fev. Template pago só para DAS e teto 80%/100%. Sem plano grátis. Migração para o Supabase Pro antes da 2B. D e G no backlog. Leitura de foto sai do Fora do escopo. Premissas 9–10. |
 | 1.3 | 2026-12-15 | Dono decidiu o painel por perfil: nova Entrega 1B (antes da Entrega 2) com RF-020 a RF-026 — tela de escolha de perfil, seletor no topo, "Tudo junto" só consulta, criar MEI/PJ no painel, versão de empresa, lançamento no perfil ativo, categorias de empresa provisórias. RF-017 parcialmente antecipado. Meta/WhatsApp e domínio ficam para o fim. Premissas 7–8 e pergunta 8 novas. |
 | 1.2 | 2026-12-15 | Auditoria de segurança: cadastro novo também exige o link no e-mail (ter o código não basta). Retenção LGPD: cadastros abandonados apagados em 48h, ids de mensagem em 7 dias, dados do número apagados com a conta. |

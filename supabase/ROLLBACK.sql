@@ -25,6 +25,27 @@
 
 
 -- =============================================================================
+-- [DESTRUTIVO] Reverter 2026-12-18-entrega3-teto-mei.sql
+--   Perde: o registro dos alertas de teto (80%/100%) já disparados. Se a
+--   migração for reaplicada depois, quem já estava acima de 80%/100% recebe o
+--   alerta DE NOVO no próximo lançamento. Lançamentos e perfis não mudam.
+--   Efeito no app: termômetro do teto (painel e comando `teto`) e alertas param
+--   de funcionar (as RPCs somem).
+--
+--   ANTES: select * from public.alertas_teto;   -> salve o CSV
+-- =============================================================================
+/*
+begin;
+drop function if exists public.registrar_alertas_teto_servidor(uuid, uuid, int);
+drop function if exists public.registrar_alertas_teto(uuid, int);
+drop function if exists public._registrar_alertas_teto(uuid, uuid, int, text);
+drop function if exists public.faturamento_mei(uuid, int);
+drop table if exists public.alertas_teto;   -- leva policy e índices
+commit;
+*/
+
+
+-- =============================================================================
 -- Reverter 2026-12-17-valores-oficiais-2026.sql
 --   Só dados de referência, nenhum dado de cliente. Sem o salário mínimo de
 --   2026, o DAS de nov e dez/26 volta a ficar sem sugestão de valor.

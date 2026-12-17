@@ -22,6 +22,7 @@ import { dataSP } from './whatsapp-lancamento';
 import { parseTransferencia, msgTransferenciaRegistrada, msgPerfilFaltando } from './transferencia';
 import { parseComandoDas, competenciaPadrao, rotuloCompetencia, msgDasSugestao, msgDasRegistrado, msgDasJaPago } from './das';
 import { valorDasSugerido, type AtividadeMei, type LinhaConfig } from './config-oficial';
+import { isComandoTeto, MSG_TETO_SEM_MEI, resumirTeto, textoTeto, textoAlertaTeto, AVISO_CONTADOR, type FaturamentoMei } from './teto-mei';
 import {
   proximoPasso,
   aplicarConvite,
@@ -167,6 +168,12 @@ async function mensagemDeUsuario(db: SupabaseClient, userId: string, msg: Mensag
       .eq('user_id', userId)
       .gte('date', `${mesAtual()}-01`);
     await sendWhatsApp(msg.from, buildMonthSummary(txs || []));
+    return;
+  }
+
+  // RF-014: "teto" antes do lançamento ("teto 500" não é comando e segue adiante).
+  if (isComandoTeto(msg.text)) {
+    await responderTeto(db, userId, msg);
     return;
   }
 
@@ -318,6 +325,44 @@ async function pagarDas(db: SupabaseClient, userId: string, msg: MensagemRecebid
   await sendWhatsApp(msg.from, msgDasRegistrado(competencia, reais(centavos / 100)));
 }
 
+/** RF-014: "Você faturou R$ X de R$ Y em 2027 (Z%). Faltam R$ W." */
+async function responderTeto(db: SupabaseClient, userId: string, msg: MensagemRecebida) {
+  // O perfil vem filtrado por user_id: faturamento_mei roda como service_role
+  // (sem RLS) e só pode receber perfil do próprio remetente.
+  const { data: mei } = await db.from('perfis').select('id').eq('user_id', userId).eq('tipo', 'mei').maybeSingle();
+  if (!mei) {
+    await sendWhatsApp(msg.from, MSG_TETO_SEM_MEI);
+    return;
+  }
+  const ano = Number(mesAtual().slice(0, 4));
+  const { data, error } = await db.rpc('faturamento_mei', { p_perfil: mei.id, p_ano: ano });
+  const linha = (Array.isArray(data) ? data[0] : data) as FaturamentoMei | undefined;
+  const r = error ? null : resumirTeto(linha ?? null);
+  if (!r) {
+    if (error) console.error('teto: faturamento falhou, código', error.code);
+    await sendWhatsApp(msg.from, error ? MSG_ERRO_GRAVAR : `Ainda não tenho o teto do MEI de ${ano} cadastrado.`);
+    return;
+  }
+  await sendWhatsApp(msg.from, r.nivel === 'ok' ? textoTeto(ano, r) : `${textoTeto(ano, r)} ${AVISO_CONTADOR}`);
+}
+
+/**
+ * RF-015: depois de uma entrada no MEI, o alerta de 80%/100% vai na própria
+ * resposta (sem template). O banco devolve só o que disparou agora, então ele
+ * não se repete no ano. Falha aqui não derruba a confirmação do lançamento.
+ */
+async function alertaTetoDoLancamento(db: SupabaseClient, userId: string, perfilId: string, data: string): Promise<string | null> {
+  const ano = Number(data.slice(0, 4));
+  const { data: rows, error } = await db.rpc('registrar_alertas_teto_servidor', { p_user: userId, p_perfil: perfilId, p_ano: ano });
+  if (error) {
+    console.error('teto: alerta falhou, código', error.code);
+    return null;
+  }
+  const a = Array.isArray(rows) ? rows[0] : null;
+  if (!a) return null;
+  return textoAlertaTeto(Number(a.nivel) === 100 ? 100 : 80, ano, Number(a.faturamento), Number(a.teto));
+}
+
 async function gravarLancamento(
   db: SupabaseClient,
   phone: string,
@@ -335,7 +380,13 @@ async function gravarLancamento(
     await sendWhatsApp(phone, MSG_ERRO_GRAVAR);
     return false;
   }
-  if (!error) await sendWhatsApp(phone, formatConfirmacao(lido, perfil.tipo));
+  if (!error) {
+    const alerta = perfil.tipo === 'mei' && linha.type === 'income'
+      ? await alertaTetoDoLancamento(db, userId, perfil.id, linha.date)
+      : null;
+    const confirmacao = formatConfirmacao(lido, perfil.tipo);
+    await sendWhatsApp(phone, alerta ? `${confirmacao}\n\n${alerta}` : confirmacao);
+  }
   return true;
 }
 

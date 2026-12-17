@@ -36,6 +36,7 @@ const AdvisorModal = dynamic(() => import("../components/AdvisorModal").then(m =
 const SubscriptionTrackerModal = dynamic(() => import("../components/SubscriptionTrackerModal").then(m => m.SubscriptionTrackerModal), { ssr: false });
 const TransferenciaModal = dynamic(() => import("../components/TransferenciaModal").then(m => m.TransferenciaModal), { ssr: false });
 const DasCard = dynamic(() => import("../components/DasCard").then(m => m.DasCard), { ssr: false });
+const TetoMeiCard = dynamic(() => import("../components/TetoMeiCard").then(m => m.TetoMeiCard), { ssr: false });
 const ReportsModal = dynamic(() => import("../components/ReportsModal").then(m => m.ReportsModal), { ssr: false });
 const ActivityModal = dynamic(() => import("../components/ActivityModal").then(m => m.ActivityModal), { ssr: false });
 const ProfileModal = dynamic(() => import("../components/ProfileModal").then(m => m.ProfileModal), { ssr: false });
@@ -1664,6 +1665,12 @@ export default function Dashboard() {
               showValues={showValues}
               onAbrirPerfil={(id) => { void trocarPerfil(id); }}
             />
+            {/* RF-014/015: termômetro do teto e alertas de 80% e 100%. */}
+            {rec.resumoEmpresa && perfilAtivoObj?.tipo === 'mei' && (
+              <div className="mt-4">
+                <TetoMeiCard key={perfilAtivoObj.id} perfil={perfilAtivoObj} gatilho={allTransactions} showValues={showValues} />
+              </div>
+            )}
             {/* RF-016 sem WhatsApp: aviso, "Paguei o DAS" e a janela do perdão. */}
             {rec.resumoEmpresa && perfilAtivoObj?.tipo === 'mei' && (
               <div className="mt-4">

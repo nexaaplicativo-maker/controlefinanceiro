@@ -285,41 +285,26 @@ async function pagarDas(db: SupabaseClient, userId: string, msg: MensagemRecebid
     return;
   }
 
-  const { data: tx, error } = await db
-    .from('transactions')
-    .insert({
-      user_id: userId,
-      perfil_id: mei.id,
-      external_id: `wa:${msg.messageId}`,
-      source: 'whatsapp',
-      title: `DAS ${rotuloCompetencia(competencia)}`,
-      amount: centavos / 100,
-      type: 'expense',
-      category: 'Impostos e DAS',
-      date: dataSP(msg.timestamp),
-      is_paid: true,
-    })
-    .select('id')
-    .single();
-  if (error || !tx) {
-    // 23505: a mesma mensagem já foi gravada (reentrega da Meta).
-    if (error?.code !== '23505') {
-      console.error('whatsapp DAS falhou, código', error?.code);
-      await sendWhatsApp(msg.from, MSG_ERRO_GRAVAR);
-    }
-    return;
-  }
-  const { error: erroMarca } = await db.from('das_pagamentos').insert({
-    user_id: userId,
-    perfil_id: mei.id,
-    competencia,
-    transaction_id: tx.id,
-    valor: centavos / 100,
+  // Uma gravação só (RPC registrar_das): lançamento e marcação juntos.
+  const { error } = await db.rpc('registrar_das', {
+    p_user: userId,
+    p_perfil: mei.id,
+    p_competencia: competencia,
+    p_valor: centavos / 100,
+    p_lancar: true,
+    p_data: dataSP(msg.timestamp),
+    p_external_id: `wa:${msg.messageId}`,
+    p_source: 'whatsapp',
   });
-  if (erroMarca) {
-    await db.from('transactions').delete().eq('id', tx.id).eq('user_id', userId);
-    console.error('whatsapp DAS marcação falhou, código', erroMarca.code);
-    await sendWhatsApp(msg.from, erroMarca.code === '23505' ? msgDasJaPago(competencia) : MSG_ERRO_GRAVAR);
+  if (error) {
+    // 23505 em external_id: a mesma mensagem já foi gravada (reentrega da Meta).
+    if (error.code === '23505' && !error.message?.includes('das_ja_pago')) return;
+    if (error.message?.includes('das_ja_pago')) {
+      await sendWhatsApp(msg.from, msgDasJaPago(competencia));
+      return;
+    }
+    console.error('whatsapp DAS falhou, código', error.code);
+    await sendWhatsApp(msg.from, MSG_ERRO_GRAVAR);
     return;
   }
   await sendWhatsApp(msg.from, msgDasRegistrado(competencia, reais(centavos / 100)));

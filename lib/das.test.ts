@@ -18,9 +18,17 @@ describe('competência e vencimento', () => {
     expect(competenciaPadrao('2027-01-05')).toBe('2026-12-01');
   });
 
-  it('vence no dia 20 do mês seguinte', () => {
-    expect(vencimentoDas('2026-11-01')).toBe('2026-12-20');
+  it('vence no dia 20 do mês seguinte, ou no próximo dia útil', () => {
+    // 20/12/2026 é domingo.
+    expect(vencimentoDas('2026-11-01')).toBe('2026-12-21');
     expect(vencimentoDas('2026-12-01')).toBe('2027-01-20');
+    // 20/02/2027 é sábado.
+    expect(vencimentoDas('2027-01-01')).toBe('2027-02-22');
+  });
+
+  it('feriado bancário empurra o vencimento (20/11 Consciência Negra)', () => {
+    expect(vencimentoDas('2026-10-01')).toBe('2026-11-20');
+    expect(vencimentoDas('2026-10-01', ['2026-11-20'])).toBe('2026-11-23');
   });
 
   it('rótulo curto', () => {
@@ -35,8 +43,10 @@ describe('avisoDas', () => {
   });
 
   it('avisa do dia 15 em diante se a competência não está paga', () => {
-    expect(avisoDas('2026-12-15', [])).toEqual({ competencia: '2026-11-01', vencimento: '2026-12-20', atrasado: false });
-    expect(avisoDas('2026-12-21', [])?.atrasado).toBe(true);
+    expect(avisoDas('2026-12-15', [])).toEqual({ competencia: '2026-11-01', vencimento: '2026-12-21', atrasado: false });
+    // O dia 20 caiu no domingo: no dia 21 ainda não está atrasado.
+    expect(avisoDas('2026-12-21', [])?.atrasado).toBe(false);
+    expect(avisoDas('2026-12-22', [])?.atrasado).toBe(true);
   });
 
   it('não avisa quando a competência está paga', () => {
@@ -45,14 +55,22 @@ describe('avisoDas', () => {
 });
 
 describe('statusJanelaPerdao', () => {
-  it('classifica os seis meses de nov/26 a abr/27', () => {
-    const s = statusJanelaPerdao('2027-01-25', ['2026-11-01']);
-    expect(s.map((m) => m.rotulo)).toEqual(['nov/26', 'dez/26', 'jan/27', 'fev/27', 'mar/27', 'abr/27']);
+  it('classifica os seis meses de jan/27 a jun/27 (Portaria RFB/PGFN 740/2026)', () => {
+    const s = statusJanelaPerdao('2027-03-25', ['2027-01-01']);
+    expect(s.map((m) => m.rotulo)).toEqual(['jan/27', 'fev/27', 'mar/27', 'abr/27', 'mai/27', 'jun/27']);
     expect(s.map((m) => m.situacao)).toEqual(['pago', 'pendente', 'a_vencer', 'a_vencer', 'a_vencer', 'a_vencer']);
   });
 
-  it('no próprio dia do vencimento ainda não está pendente', () => {
-    expect(statusJanelaPerdao('2026-12-20', [])[0].situacao).toBe('a_vencer');
+  it('nov/26 e dez/26 não fazem parte da janela', () => {
+    expect(statusJanelaPerdao('2026-12-18', []).map((m) => m.competencia)).not.toContain('2026-11-01');
+  });
+
+  it('no próprio dia do vencimento (útil) ainda não está pendente', () => {
+    // jan/27 vence em 22/02/2027 (20 é sábado).
+    expect(statusJanelaPerdao('2027-02-22', [])[0].situacao).toBe('a_vencer');
+    expect(statusJanelaPerdao('2027-02-23', [])[0].situacao).toBe('pendente');
+    // jun/27 vence em 20/07/2027.
+    expect(statusJanelaPerdao('2027-07-20', [])[5].situacao).toBe('a_vencer');
   });
 });
 

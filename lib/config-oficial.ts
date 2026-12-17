@@ -83,3 +83,8 @@ export function valorDasSugerido(
     previsao: sm.previsao || pct.previsao || icms.previsao || iss.previsao,
   };
 }
+
+/** Feriados bancários nacionais (`feriado_bancario`), como `AAAA-MM-DD`. */
+export function feriadosBancarios(linhas: LinhaConfig[]): string[] {
+  return linhas.filter((l) => l.chave === 'feriado_bancario').map((l) => l.vigencia_inicio);
+}

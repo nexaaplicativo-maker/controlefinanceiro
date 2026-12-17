@@ -1,6 +1,15 @@
 # Status
 
 ## Em andamento
+- **DAS corrigido (RF-016, RF-013)** (17/12/2026), branch
+  `feature/rf-016-das-corrigido`. SQL `2026-12-18-das-gravacao-unica.sql`
+  **aplicado e testado** (transação desfeita): `registrar_das` (lançar + marcar
+  numa gravação só, painel e bot), "Desfazer" religa o pagamento, feriados
+  bancários 2026–2028, teto 2028 vira previsão. Auditoria do
+  especialista-financas: janela do perdão corrigida para jan–jun/2027 e
+  vencimento no próximo dia útil (o DAS de nov/26 vence em 21/12/2026).
+  Resolve as pendências (1) e (2) da Entrega 2. Backlog: MEI caminhoneiro,
+  feriado municipal. Próxima: teto proporcional e aviso em 120%.
 - **Termômetro do teto do MEI (RF-014, RF-015)** (17/12/2026), branch
   `feature/rf-014-015-teto-mei`. SQL `2026-12-18-entrega3-teto-mei.sql` e
   `2026-12-18-teto-mei-exibido.sql` (alerta só some depois de visto)

@@ -1,6 +1,18 @@
 # Status
 
 ## Em andamento
+- **Teto proporcional e alerta de 120% (RF-014, RF-015, PRD v1.7)**
+  (17/12/2026), branch `feature/rf-014-015-teto-proporcional-120`. SQL
+  `2026-12-19-teto-proporcional-120.sql` **aplicado e conferido** (exemplos do
+  PRD e regra 120% testada numa transação desfeita). Painel: cartão do teto com
+  "Teto proporcional: MEI aberto em mm/aaaa", data de abertura editável (só a
+  data; CNPJ segue na 2B), ressalva "sujeito à lei orçamentária" e alerta de
+  120%. Bot: `teto` com as mesmas notas (aguarda a Meta). Respondido pelo agente
+  contador; **[CONFIRMAR com contador com CRC]**: ME de 2026 que opta em
+  jan/2027 e fórmula da diferença do §10. **Jan/2027:** conferir a LOA 2027 no
+  DOU e tirar `previsao` do teto e do valor mensal de 2027. **Antes de 2028:**
+  cadastrar `teto_mei_mensal_inicio` de 2028 (sem ele, MEI aberto em 2028 fica
+  sem teto).
 - **DAS corrigido (RF-016, RF-013)** (17/12/2026), branch
   `feature/rf-016-das-corrigido`. SQL `2026-12-18-das-gravacao-unica.sql`
   **aplicado e testado** (transação desfeita): `registrar_das` (lançar + marcar

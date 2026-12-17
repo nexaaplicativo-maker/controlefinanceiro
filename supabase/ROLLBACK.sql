@@ -25,6 +25,37 @@
 
 
 -- =============================================================================
+-- [DESTRUTIVO] Reverter 2026-12-19-teto-proporcional-120.sql
+--   Perde: as datas de abertura informadas e os alertas de 120% já gravados.
+--   ANTES: volte o código do TetoMeiCard e do bot para a versão sem
+--   teto_mei_detalhe / definir_data_abertura_mei; exporte
+--     select id, data_abertura_mei from public.perfis where data_abertura_mei is not null;
+--   ORDEM: 1) rode de novo a seção 2 (faturamento_mei) de
+--   2026-12-18-entrega3-teto-mei.sql e o _registrar_alertas_teto de
+--   2026-12-18-teto-mei-exibido.sql (voltam ao teto cheio, sem _teto_mei);
+--   2) depois rode o bloco abaixo.
+-- =============================================================================
+/*
+begin;
+delete from public.alertas_teto where nivel = 120;
+alter table public.alertas_teto drop constraint if exists alertas_teto_nivel_check;
+alter table public.alertas_teto add constraint alertas_teto_nivel_check check (nivel in (80, 100));
+alter table public.alertas_teto drop column if exists teto_proporcional, drop column if exists data_abertura;
+drop function if exists public.teto_mei_detalhe(uuid, int);
+drop function if exists public._teto_mei(date, int);
+drop function if exists public.definir_data_abertura_mei(uuid, date);
+alter table public.perfis drop constraint if exists perfis_data_abertura_mei_check;
+alter table public.perfis drop column if exists data_abertura_mei;
+delete from public.config_oficial where chave in ('teto_mei_mensal_inicio', 'teto_mei_tolerancia_excesso');
+update public.config_oficial
+   set previsao = false,
+       fonte = replace(fonte, ' Condicionado à lei orçamentária (LC 238/2026, art. 3º). [PREVISÃO]', '')
+ where chave = 'teto_mei' and vigencia_inicio = date '2027-01-01';
+commit;
+*/
+
+
+-- =============================================================================
 -- Reverter 2026-12-18-das-gravacao-unica.sql
 --   ANTES: volte o código do painel (DasCard) e do bot (pagarDas) para o
 --   insert direto; senão o registro do DAS quebra (a RPC some).

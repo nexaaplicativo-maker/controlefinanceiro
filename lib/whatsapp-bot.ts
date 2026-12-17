@@ -22,7 +22,7 @@ import { dataSP } from './whatsapp-lancamento';
 import { parseTransferencia, msgTransferenciaRegistrada, msgPerfilFaltando } from './transferencia';
 import { parseComandoDas, competenciaPadrao, rotuloCompetencia, msgDasSugestao, msgDasRegistrado, msgDasJaPago } from './das';
 import { valorDasSugerido, type AtividadeMei, type LinhaConfig } from './config-oficial';
-import { isComandoTeto, MSG_TETO_SEM_MEI, resumirTeto, textoTeto, textoAlertaTeto, AVISO_CONTADOR, type FaturamentoMei } from './teto-mei';
+import { isComandoTeto, MSG_TETO_SEM_MEI, resumirTeto, textoTeto, textoAlertaTeto, AVISO_CONTADOR, aberturaDepoisDoAno, nivelAlerta, notasTeto, type FaturamentoMei, type NivelAlerta, type TetoDetalhe } from './teto-mei';
 import {
   proximoPasso,
   aplicarConvite,
@@ -325,15 +325,28 @@ async function responderTeto(db: SupabaseClient, userId: string, msg: MensagemRe
     return;
   }
   const ano = Number(mesAtual().slice(0, 4));
-  const { data, error } = await db.rpc('faturamento_mei', { p_perfil: mei.id, p_ano: ano });
-  const linha = (Array.isArray(data) ? data[0] : data) as FaturamentoMei | undefined;
-  const r = error ? null : resumirTeto(linha ?? null);
-  if (!r) {
-    if (error) console.error('teto: faturamento falhou, código', error.code);
-    await sendWhatsApp(msg.from, error ? MSG_ERRO_GRAVAR : `Ainda não tenho o teto do MEI de ${ano} cadastrado.`);
+  const [fat, det] = await Promise.all([
+    db.rpc('faturamento_mei', { p_perfil: mei.id, p_ano: ano }),
+    db.rpc('teto_mei_detalhe', { p_perfil: mei.id, p_ano: ano }),
+  ]);
+  const error = fat.error ?? det.error;
+  const linha = (Array.isArray(fat.data) ? fat.data[0] : fat.data) as FaturamentoMei | undefined;
+  const detalhe = (Array.isArray(det.data) ? det.data[0] : det.data) as TetoDetalhe | undefined;
+  const r = error ? null : resumirTeto(linha ?? null, detalhe?.tolerancia ?? null);
+  // PRD v1.7: proporcional, previsão (LC 238/2026) e data a completar.
+  const notas = notasTeto(detalhe ?? null, ano, 'bot').join(' ');
+  // Abertura depois do ano: o teto não é calculado; só pede para conferir a data.
+  if (!error && aberturaDepoisDoAno(detalhe?.data_abertura, ano)) {
+    await sendWhatsApp(msg.from, notas);
     return;
   }
-  await sendWhatsApp(msg.from, r.nivel === 'ok' ? textoTeto(ano, r) : `${textoTeto(ano, r)} ${AVISO_CONTADOR}`);
+  if (!r) {
+    if (error) console.error('teto: faturamento falhou, código', error.code);
+    await sendWhatsApp(msg.from, error ? MSG_ERRO_GRAVAR : `Ainda não tenho o teto do MEI de ${ano} cadastrado.${notas ? ` ${notas}` : ''}`);
+    return;
+  }
+  const base = notas ? `${textoTeto(ano, r)} ${notas}` : textoTeto(ano, r);
+  await sendWhatsApp(msg.from, r.nivel === 'ok' ? base : `${base} ${AVISO_CONTADOR}`);
 }
 
 /**
@@ -342,7 +355,7 @@ async function responderTeto(db: SupabaseClient, userId: string, msg: MensagemRe
  * como visto depois que a mensagem sai (`marcarAlertaEnviado`), então falha no
  * envio não o perde. Falha aqui não derruba a confirmação do lançamento.
  */
-async function alertaTetoDoLancamento(db: SupabaseClient, userId: string, perfilId: string, data: string): Promise<{ texto: string; ano: number; nivel: 80 | 100 } | null> {
+async function alertaTetoDoLancamento(db: SupabaseClient, userId: string, perfilId: string, data: string): Promise<{ texto: string; ano: number; nivel: NivelAlerta } | null> {
   const ano = Number(data.slice(0, 4));
   const { data: rows, error } = await db.rpc('registrar_alertas_teto_servidor', { p_user: userId, p_perfil: perfilId, p_ano: ano });
   if (error) {
@@ -351,7 +364,7 @@ async function alertaTetoDoLancamento(db: SupabaseClient, userId: string, perfil
   }
   const a = Array.isArray(rows) ? rows[0] : null;
   if (!a) return null;
-  const nivel = Number(a.nivel) === 100 ? 100 : 80;
+  const nivel = nivelAlerta(a.nivel);
   return { texto: textoAlertaTeto(nivel, ano, Number(a.faturamento), Number(a.teto)), ano, nivel };
 }
 

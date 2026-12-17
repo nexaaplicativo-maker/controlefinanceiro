@@ -1,6 +1,16 @@
 # Status
 
 ## Em andamento
+- **Termômetro do teto do MEI (RF-014, RF-015)** (17/12/2026), branch
+  `feature/rf-014-015-teto-mei`. SQL `2026-12-18-entrega3-teto-mei.sql` e
+  `2026-12-18-teto-mei-exibido.sql` (alerta só some depois de visto)
+  **aplicados e conferidos** (RLS, grants, e a regra 80%/100% testada numa
+  transação desfeita). Painel: cartão "Teto do MEI" (faturamento do ano,
+  barra, a receber separado, alerta de 80%/100% uma vez por ano). Bot: `teto` e
+  alerta na resposta do lançamento (aguarda a Meta). Fora: teto proporcional
+  (RF-032) e template pago do alerta do painel. Revisão de código e de segurança:
+  2 críticos (alerta consumido sem ser mostrado) corrigidos; médios corrigidos.
+  Pendente: citar na Política de Privacidade que o admin vê o faturamento.
 - **Valores oficiais de 2026** (17/12/2026), SQL
   `2026-12-17-valores-oficiais-2026.sql` **aplicado e conferido**: salário
   mínimo 2026 = R$ 1.621 (Decreto 12.797/2025) e teto MEI 2026 = R$ 81.000; o

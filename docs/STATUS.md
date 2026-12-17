@@ -10,6 +10,9 @@
   vencimento no próximo dia útil (o DAS de nov/26 vence em 21/12/2026).
   Resolve as pendências (1) e (2) da Entrega 2. Backlog: MEI caminhoneiro,
   feriado municipal. Próxima: teto proporcional e aviso em 120%.
+  Revisão de código e de segurança: nenhum crítico; 1 médio corrigido. **Antes
+  de ligar a Meta:** `external_id` único por `(user_id, external_id)` (hoje é
+  global). Cadastrar feriados de 2029 até dez/2028.
 - **Termômetro do teto do MEI (RF-014, RF-015)** (17/12/2026), branch
   `feature/rf-014-015-teto-mei`. SQL `2026-12-18-entrega3-teto-mei.sql` e
   `2026-12-18-teto-mei-exibido.sql` (alerta só some depois de visto)

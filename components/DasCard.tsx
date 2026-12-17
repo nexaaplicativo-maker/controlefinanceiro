@@ -67,8 +67,9 @@ export function DasCard({
       supabase.from("das_pagamentos").select("competencia").eq("perfil_id", perfil.id),
     ]).then(([cfg, pg]) => {
       if (!vivo) return;
-      if (cfg.data) setConfig(cfg.data as LinhaConfig[]);
-      if (pg.error) { setErroCarga(true); return; }
+      // Sem a config não há feriados: o vencimento sairia um dia cedo demais.
+      if (cfg.error || pg.error) { setErroCarga(true); return; }
+      setConfig((cfg.data ?? []) as LinhaConfig[]);
       setErroCarga(false);
       setPagas((pg.data ?? []).map((p: { competencia: string }) => p.competencia));
       setCarregado(true);

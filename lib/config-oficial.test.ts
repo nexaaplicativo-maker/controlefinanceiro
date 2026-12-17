@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { valorVigente, valorDasSugerido, type LinhaConfig } from './config-oficial';
+import { valorVigente, valorDasSugerido, feriadosBancarios, type LinhaConfig } from './config-oficial';
 
 const LINHAS: LinhaConfig[] = [
   { chave: 'teto_mei', valor: 110000, vigencia_inicio: '2027-01-01', vigencia_fim: '2027-12-31' },
@@ -53,5 +53,21 @@ describe('valorDasSugerido', () => {
 
   it('sem salário mínimo vigente na competência, não sugere', () => {
     expect(valorDasSugerido('servico', '2026-12-01', LINHAS)).toBeNull();
+  });
+});
+
+describe('feriadosBancarios', () => {
+  it('devolve só as datas da chave feriado_bancario', () => {
+    const l: LinhaConfig[] = [
+      ...LINHAS,
+      { chave: 'feriado_bancario', valor: 1, vigencia_inicio: '2027-11-20', vigencia_fim: '2027-11-20' },
+      { chave: 'feriado_bancario', valor: 1, vigencia_inicio: '2027-12-25', vigencia_fim: '2027-12-25' },
+    ];
+    expect(feriadosBancarios(l)).toEqual(['2027-11-20', '2027-12-25']);
+  });
+
+  it('lista vazia ou sem a chave devolve []', () => {
+    expect(feriadosBancarios([])).toEqual([]);
+    expect(feriadosBancarios(LINHAS)).toEqual([]);
   });
 });

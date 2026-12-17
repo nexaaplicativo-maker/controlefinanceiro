@@ -12,6 +12,8 @@ import {
   msgDasJaPago,
 } from './das';
 
+const JANELA = ['2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01', '2027-06-01'];
+
 describe('competência e vencimento', () => {
   it('a competência padrão é o mês anterior, inclusive na virada do ano', () => {
     expect(competenciaPadrao('2026-12-16')).toBe('2026-11-01');
@@ -31,6 +33,38 @@ describe('competência e vencimento', () => {
     expect(vencimentoDas('2026-10-01', ['2026-11-20'])).toBe('2026-11-23');
   });
 
+  it('dia 20 em dia útil sem feriado não muda; feriado em dia útil empurra 1 dia', () => {
+    expect(vencimentoDas('2027-03-01')).toBe('2027-04-20'); // terça
+    expect(vencimentoDas('2027-03-01', ['2027-04-20'])).toBe('2027-04-21');
+  });
+
+  it('feriado colado em fim de semana: sábado 20/02/2027 + feriado na segunda 22', () => {
+    expect(vencimentoDas('2027-01-01', ['2027-02-22'])).toBe('2027-02-23');
+  });
+
+  it('dia 20 no sábado/domingo com feriado na sequência', () => {
+    // 20/11/2027 é sábado (Consciência Negra); competência out/27.
+    expect(vencimentoDas('2027-10-01', ['2027-11-20'])).toBe('2027-11-22');
+    expect(vencimentoDas('2027-10-01', ['2027-11-20', '2027-11-22'])).toBe('2027-11-23');
+    // 20/06/2027 é domingo; feriado na segunda 21 → terça 22.
+    expect(vencimentoDas('2027-05-01', ['2027-06-21'])).toBe('2027-06-22');
+  });
+
+  it('virada de ano: nov/2027 vence 20/12/2027 (segunda); dez/2027 vence em jan/2028', () => {
+    expect(vencimentoDas('2027-11-01')).toBe('2027-12-20');
+    expect(vencimentoDas('2027-12-01')).toBe('2028-01-20');
+  });
+
+  it('Carnaval 2028 (28 e 29/02) não afeta jan/28: dia 20/02/2028 é domingo → segunda 21/02', () => {
+    const carnaval = ['2028-02-28', '2028-02-29'];
+    expect(vencimentoDas('2028-01-01')).toBe('2028-02-21');
+    expect(vencimentoDas('2028-01-01', carnaval)).toBe('2028-02-21');
+  });
+
+  it('feriados fora do dia 20 e em outros anos são ignorados', () => {
+    expect(vencimentoDas('2027-03-01', ['2027-04-19', '2027-04-21', '2026-04-20'])).toBe('2027-04-20');
+  });
+
   it('rótulo curto', () => {
     expect(rotuloCompetencia('2026-11-01')).toBe('nov/26');
     expect(rotuloCompetencia('2027-04-01')).toBe('abr/27');
@@ -47,6 +81,15 @@ describe('avisoDas', () => {
     // O dia 20 caiu no domingo: no dia 21 ainda não está atrasado.
     expect(avisoDas('2026-12-21', [])?.atrasado).toBe(false);
     expect(avisoDas('2026-12-22', [])?.atrasado).toBe(true);
+  });
+
+  it('com feriado no dia seguinte ao 20, o vencimento e o atraso acompanham', () => {
+    // 20/02/2027 sábado + feriado segunda 22 → vence 23/02.
+    expect(avisoDas('2027-02-16', [], ['2027-02-22'])).toEqual({ competencia: '2027-01-01', vencimento: '2027-02-23', atrasado: false });
+    expect(avisoDas('2027-02-23', [], ['2027-02-22'])?.atrasado).toBe(false);
+    expect(avisoDas('2027-02-24', [], ['2027-02-22'])?.atrasado).toBe(true);
+    // sem o feriado, 23/02 já é atraso.
+    expect(avisoDas('2027-02-23', [])?.atrasado).toBe(true);
   });
 
   it('não avisa quando a competência está paga', () => {
@@ -71,6 +114,24 @@ describe('statusJanelaPerdao', () => {
     expect(statusJanelaPerdao('2027-02-23', [])[0].situacao).toBe('pendente');
     // jun/27 vence em 20/07/2027.
     expect(statusJanelaPerdao('2027-07-20', [])[5].situacao).toBe('a_vencer');
+  });
+
+  it('a janela são exatamente as competências jan a jun/2027', () => {
+    expect(statusJanelaPerdao('2027-01-01', []).map((m) => m.competencia)).toEqual([
+      '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01', '2027-06-01',
+    ]);
+    expect(statusJanelaPerdao('2027-01-01', []).every((m) => m.situacao === 'a_vencer')).toBe(true);
+  });
+
+  it('feriado adia o limite de pendente', () => {
+    // fev/27 vence 22/03 (20 é sábado); com feriado em 22/03, vence 23/03.
+    expect(statusJanelaPerdao('2027-03-23', [], ['2027-03-22'])[1].situacao).toBe('a_vencer');
+    expect(statusJanelaPerdao('2027-03-24', [], ['2027-03-22'])[1].situacao).toBe('pendente');
+    expect(statusJanelaPerdao('2027-03-23', [])[1].situacao).toBe('pendente');
+  });
+
+  it('competência paga fica "pago" mesmo depois do vencimento', () => {
+    expect(statusJanelaPerdao('2027-12-01', JANELA)[0].situacao).toBe('pago');
   });
 });
 

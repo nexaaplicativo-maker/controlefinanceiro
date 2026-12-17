@@ -17,16 +17,19 @@ import type { PerfilPainel } from "../lib/perfil-ativo";
 
 const COR_BARRA = { ok: "bg-brand", atencao: "bg-warn", estourou: "bg-neg" } as const;
 
-interface AlertaNovo { nivel: 80 | 100; faturamento: number; teto: number }
+interface AlertaNovo { ano: number; nivel: 80 | 100; faturamento: number; teto: number }
 
 /**
  * Termômetro do teto do MEI no painel (RF-014) e alerta de 80%/100% (RF-015).
  *
  * O faturamento vem do banco (`faturamento_mei`), igual ao do bot. A cada
  * atualização da lista de lançamentos (`gatilho`), o card pede ao banco que
- * registre os alertas cruzados (`registrar_alertas_teto`): o banco devolve só
- * o que acabou de ser registrado, então cada alerta aparece uma única vez por
- * ano, venha o lançamento do formulário, da IA, do "Desfazer" ou do bot.
+ * registre os alertas cruzados (`registrar_alertas_teto`), venha o lançamento
+ * do formulário, da IA, do "Desfazer" ou do bot. O banco devolve o alerta
+ * PENDENTE: ele só deixa de voltar quando o usuário fecha o aviso
+ * (`marcar_alerta_teto_exibido`). Por isso uma resposta descartada (recarga no
+ * meio, troca de perfil) não perde o alerta. Em janeiro confere também o ano
+ * anterior: lançamento de dezembro feito em janeiro conta no ano dele.
  * Enquanto a Meta não existe, o alerta do painel aparece só aqui (PRD v1.5).
  */
 export function TetoMeiCard({
@@ -39,7 +42,9 @@ export function TetoMeiCard({
   gatilho: unknown;
   showValues: boolean;
 }) {
-  const ano = Number(hojeEmSaoPaulo().slice(0, 4));
+  const hoje = hojeEmSaoPaulo();
+  const ano = Number(hoje.slice(0, 4));
+  const mesHoje = Number(hoje.slice(5, 7));
   const [resumo, setResumo] = useState<ResumoTeto | null>(null);
   const [carregado, setCarregado] = useState(false);
   const [erro, setErro] = useState(false);
@@ -51,20 +56,33 @@ export function TetoMeiCard({
     (async () => {
       const fat = await supabase.rpc("faturamento_mei", { p_perfil: perfil.id, p_ano: ano });
       if (!vivo) return;
-      if (fat.error) { setErro(true); return; }
+      if (fat.error) { setErro(true); setResumo(null); return; }
       const linha = (Array.isArray(fat.data) ? fat.data[0] : fat.data) as FaturamentoMei | undefined;
       setErro(false);
       setResumo(resumirTeto(linha ?? null));
       setCarregado(true);
 
-      // Falha aqui não esconde o termômetro: o alerta volta na próxima conferência.
-      const reg = await supabase.rpc("registrar_alertas_teto", { p_perfil: perfil.id, p_ano: ano });
-      if (!vivo || reg.error || !Array.isArray(reg.data) || reg.data.length === 0) return;
-      const novo = reg.data[0] as { nivel: number; faturamento: number | string; teto: number | string };
-      setAlerta({ nivel: Number(novo.nivel) === 100 ? 100 : 80, faturamento: Number(novo.faturamento), teto: Number(novo.teto) });
+      // Falha aqui não esconde o termômetro: o alerta segue pendente no banco
+      // e volta na próxima conferência.
+      const anos = mesHoje === 1 ? [ano, ano - 1] : [ano];
+      for (const a of anos) {
+        const reg = await supabase.rpc("registrar_alertas_teto", { p_perfil: perfil.id, p_ano: a });
+        if (!vivo) return;
+        if (reg.error || !Array.isArray(reg.data) || reg.data.length === 0) continue;
+        const p = reg.data[0] as { nivel: number; faturamento: number | string; teto: number | string };
+        setAlerta({ ano: a, nivel: Number(p.nivel) === 100 ? 100 : 80, faturamento: Number(p.faturamento), teto: Number(p.teto) });
+        return;
+      }
     })();
     return () => { vivo = false; };
-  }, [perfil.id, ano, gatilho, tentativa]);
+  }, [perfil.id, ano, mesHoje, gatilho, tentativa]);
+
+  // Fechar = "vi o aviso". Se a marcação falhar, o alerta volta depois.
+  const fecharAlerta = () => {
+    if (!alerta) return;
+    void supabase.rpc("marcar_alerta_teto_exibido", { p_ano: alerta.ano, p_nivel: alerta.nivel });
+    setAlerta(null);
+  };
 
   // Sem teto cadastrado para o ano: nada a medir, e card vazio não ajuda.
   if (carregado && !resumo && !erro) return null;
@@ -81,7 +99,7 @@ export function TetoMeiCard({
       {erro && (
         <div role="alert" className="mt-3 flex items-center justify-between gap-3 rounded-field border border-line bg-white/5 p-3 text-sm text-ink-2">
           <span>Não consegui calcular o faturamento do ano.</span>
-          <button type="button" onClick={() => setTentativa((n) => n + 1)} className="min-h-11 shrink-0 font-medium text-brand hover:text-brand-strong cursor-pointer">
+          <button type="button" onClick={() => { setErro(false); setCarregado(false); setTentativa((n) => n + 1); }} className="min-h-11 shrink-0 font-medium text-brand hover:text-brand-strong cursor-pointer">
             Tentar de novo
           </button>
         </div>
@@ -89,8 +107,8 @@ export function TetoMeiCard({
 
       {alerta && (
         <div role="alert" className={`mt-3 flex items-start gap-3 rounded-field border p-3 text-sm ${alerta.nivel === 100 ? "border-neg/30 bg-neg/10 text-neg" : "border-warn/30 bg-warn/10 text-warn"}`}>
-          <p className="flex-1">{textoAlertaTeto(alerta.nivel, ano, alerta.faturamento, alerta.teto)}</p>
-          <button type="button" onClick={() => setAlerta(null)} aria-label="Fechar aviso" className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-field hover:bg-white/5 cursor-pointer">
+          <p className="flex-1">{textoAlertaTeto(alerta.nivel, alerta.ano, alerta.faturamento, alerta.teto, showValues)}</p>
+          <button type="button" onClick={fecharAlerta} aria-label="Fechar aviso" className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-field hover:bg-white/5 cursor-pointer">
             <X aria-hidden className="h-4 w-4" />
           </button>
         </div>

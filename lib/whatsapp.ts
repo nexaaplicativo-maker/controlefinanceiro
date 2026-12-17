@@ -34,11 +34,12 @@ async function send(payload: Record<string, unknown>): Promise<SendResult> {
  * quando o dono manda qualquer mensagem para o número do Nexa. Fora da janela
  * a Meta devolve 131047 e só aceita template aprovado (pago, centavos).
  */
-export async function sendWhatsApp(to: string, text: string): Promise<void> {
-  if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID) return;
+/** `true` só quando a Meta aceitou a mensagem (texto ou template). */
+export async function sendWhatsApp(to: string, text: string): Promise<boolean> {
+  if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID) return false;
 
   const first = await send({ to, type: 'text', text: { body: text, preview_url: false } });
-  if (first.ok) return;
+  if (first.ok) return true;
 
   const template = process.env.WHATSAPP_TEMPLATE_NAME;
   if (first.errorCode === 131047 && template) {
@@ -53,7 +54,8 @@ export async function sendWhatsApp(to: string, text: string): Promise<void> {
     });
     // Só o código: o corpo do erro da Meta ecoa o número e o texto enviado.
     if (!viaTemplate.ok) console.error('WhatsApp (template) falhou, código', viaTemplate.errorCode);
-    return;
+    return viaTemplate.ok;
   }
   console.error('WhatsApp falhou, código', first.errorCode);
+  return false;
 }

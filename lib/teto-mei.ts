@@ -70,13 +70,17 @@ export function textoTeto(ano: number, r: ResumoTeto): string {
   const base = `Você faturou ${reais(r.total)} de ${reais(r.teto)} em ${ano} (${r.percentual}%).`;
   const resto = r.excesso > 0
     ? ` Passou ${reais(r.excesso)} do teto.`
-    : ` Faltam ${reais(r.falta)}.`;
+    : r.falta === 0
+      ? ' Chegou ao teto.'
+      : ` Faltam ${reais(r.falta)}.`;
   const receber = r.aReceber > 0 ? ` Inclui ${reais(r.aReceber)} ainda a receber.` : '';
   return base + resto + receber;
 }
 
 /** Texto do alerta de 80% ou 100% (RF-015), sempre com o aviso do contador. */
-export function textoAlertaTeto(nivel: 80 | 100, ano: number, faturamento: number, teto: number): string {
+export function textoAlertaTeto(nivel: 80 | 100, ano: number, faturamento: number, teto: number, mostrarValores = true): string {
+  // "Ocultar valores" do painel também vale para o alerta.
+  const reais = (v: number) => formatMoney(v, mostrarValores).replace(/\u00a0/g, ' ');
   const corpo = nivel === 100
     ? `Seu MEI passou do teto de ${reais(teto)} em ${ano}: o faturamento chegou a ${reais(faturamento)}. Passar do limite pode tirar a empresa do MEI.`
     : `Seu MEI chegou a 80% do teto de ${reais(teto)} em ${ano}: o faturamento está em ${reais(faturamento)}. Faltam ${reais(Math.max(0, teto - faturamento))}.`;

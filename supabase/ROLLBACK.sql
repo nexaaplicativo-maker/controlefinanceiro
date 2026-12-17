@@ -25,6 +25,20 @@
 
 
 -- =============================================================================
+-- Reverter 2026-12-18-teto-mei-exibido.sql
+--   Perde: quais alertas de teto o usuário já viu (exibido_em). Para voltar ao
+--   comportamento anterior, rode de novo a seção 3a de
+--   2026-12-18-entrega3-teto-mei.sql depois deste bloco.
+-- =============================================================================
+-- begin;
+-- drop function if exists public.marcar_alerta_teto_exibido_servidor(uuid, int, int);
+-- drop function if exists public.marcar_alerta_teto_exibido(int, int);
+-- drop function if exists public._marcar_alerta_teto_exibido(uuid, int, int);
+-- alter table public.alertas_teto drop column if exists exibido_em;
+-- commit;
+
+
+-- =============================================================================
 -- [DESTRUTIVO] Reverter 2026-12-18-entrega3-teto-mei.sql
 --   Perde: o registro dos alertas de teto (80%/100%) já disparados. Se a
 --   migração for reaplicada depois, quem já estava acima de 80%/100% recebe o

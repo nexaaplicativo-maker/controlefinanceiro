@@ -329,7 +329,12 @@ async function pagarDas(db: SupabaseClient, userId: string, msg: MensagemRecebid
 async function responderTeto(db: SupabaseClient, userId: string, msg: MensagemRecebida) {
   // O perfil vem filtrado por user_id: faturamento_mei roda como service_role
   // (sem RLS) e só pode receber perfil do próprio remetente.
-  const { data: mei } = await db.from('perfis').select('id').eq('user_id', userId).eq('tipo', 'mei').maybeSingle();
+  const { data: mei, error: erroPerfil } = await db.from('perfis').select('id').eq('user_id', userId).eq('tipo', 'mei').maybeSingle();
+  if (erroPerfil) {
+    console.error('teto: perfil falhou, código', erroPerfil.code);
+    await sendWhatsApp(msg.from, MSG_ERRO_GRAVAR);
+    return;
+  }
   if (!mei) {
     await sendWhatsApp(msg.from, MSG_TETO_SEM_MEI);
     return;
@@ -348,10 +353,11 @@ async function responderTeto(db: SupabaseClient, userId: string, msg: MensagemRe
 
 /**
  * RF-015: depois de uma entrada no MEI, o alerta de 80%/100% vai na própria
- * resposta (sem template). O banco devolve só o que disparou agora, então ele
- * não se repete no ano. Falha aqui não derruba a confirmação do lançamento.
+ * resposta (sem template). O banco devolve o alerta PENDENTE; ele só é marcado
+ * como visto depois que a mensagem sai (`marcarAlertaEnviado`), então falha no
+ * envio não o perde. Falha aqui não derruba a confirmação do lançamento.
  */
-async function alertaTetoDoLancamento(db: SupabaseClient, userId: string, perfilId: string, data: string): Promise<string | null> {
+async function alertaTetoDoLancamento(db: SupabaseClient, userId: string, perfilId: string, data: string): Promise<{ texto: string; ano: number; nivel: 80 | 100 } | null> {
   const ano = Number(data.slice(0, 4));
   const { data: rows, error } = await db.rpc('registrar_alertas_teto_servidor', { p_user: userId, p_perfil: perfilId, p_ano: ano });
   if (error) {
@@ -360,7 +366,13 @@ async function alertaTetoDoLancamento(db: SupabaseClient, userId: string, perfil
   }
   const a = Array.isArray(rows) ? rows[0] : null;
   if (!a) return null;
-  return textoAlertaTeto(Number(a.nivel) === 100 ? 100 : 80, ano, Number(a.faturamento), Number(a.teto));
+  const nivel = Number(a.nivel) === 100 ? 100 : 80;
+  return { texto: textoAlertaTeto(nivel, ano, Number(a.faturamento), Number(a.teto)), ano, nivel };
+}
+
+async function marcarAlertaEnviado(db: SupabaseClient, userId: string, ano: number, nivel: number) {
+  const { error } = await db.rpc('marcar_alerta_teto_exibido_servidor', { p_user: userId, p_ano: ano, p_nivel: nivel });
+  if (error) console.error('teto: marcar alerta falhou, código', error.code);
 }
 
 async function gravarLancamento(
@@ -385,7 +397,8 @@ async function gravarLancamento(
       ? await alertaTetoDoLancamento(db, userId, perfil.id, linha.date)
       : null;
     const confirmacao = formatConfirmacao(lido, perfil.tipo);
-    await sendWhatsApp(phone, alerta ? `${confirmacao}\n\n${alerta}` : confirmacao);
+    const enviado = await sendWhatsApp(phone, alerta ? `${confirmacao}\n\n${alerta.texto}` : confirmacao);
+    if (alerta && enviado) await marcarAlertaEnviado(db, userId, alerta.ano, alerta.nivel);
   }
   return true;
 }
